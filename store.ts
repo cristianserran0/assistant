@@ -1,0 +1,269 @@
+/* The assistant's state, in one place (EXPERIMENT "assistant", WEB-24).
+
+   The chats, the open one, the answer being written, the screenshot
+   waiting to be sent, and whether the page goes with the question. The
+   components (Assistant.tsx) draw what is here and call the actions below;
+   nothing else changes it.
+
+   Chats are kept where public/js/assistant.js keeps them -- every chat of
+   the visit in sessionStorage ("agent-chats"), the kept ones also in
+   localStorage ("agent-kept"), the open one's id in "agent-current" -- so
+   switching engines keeps every conversation.
+
+   The stream itself (pacing, the word fade, the markdown) is still
+   public/js/guide-ai.js, through window.GuideAI. */
+import { useSyncExternalStore } from 'react';
+import { answer, offline, readNames, specimens, type Message, type Specimen } from './data';
+
+declare global {
+  interface Window {
+    GuideAI?: any;
+    AssistantShell: any;
+    Visits?: { on: boolean };
+  }
+}
+
+export interface Chat { id: string; kept: boolean; updated: number; messages: Message[]; specimen?: boolean }
+/** The answer in progress: its step line, and the words shown so far. */
+export interface Turn { step: string; working: boolean; shown: string | null; ages: number[] }
+export interface Shot { data: string; thumb: string }
+export interface State {
+  chats: Chat[];
+  chat: Chat;
+  turn: Turn | null;
+  shot: Shot | null;
+  leftOut: boolean;     // the page is not sent with the question (the chip's ×)
+  asked: number;        // counts questions: the log pins the newest to the top
+  settled: number;      // counts finished turns: the log settles its space
+}
+
+export const LIMIT = 12000;       // characters of a question (worker/index.js, MAX_QUESTION)
+export const SHOW_FROM = 10000;   // the count shows from here
+const MAX_CHATS = 20;
+
+const local = window.localStorage, session = window.sessionStorage;
+export function store(area: Storage, k: string, v: string | null) { try { v === null ? area.removeItem(k) : area.setItem(k, v); } catch { /* private mode: nothing is kept */ } }
+export function read(area: Storage, k: string) { try { return area.getItem(k); } catch { return null; } }
+function parse<T>(v: string | null): T | null { try { return v ? JSON.parse(v) : null; } catch { return null; } }
+export { local, session };
+
+function newId() { return window.crypto && crypto.randomUUID ? crypto.randomUUID() : null; }
+export function blankChat(specimen = false): Chat {
+  return { id: newId() || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2), kept: false, updated: 0, messages: [], specimen };
+}
+function tracking() { return !!(window.Visits && window.Visits.on); }
+
+function load(): State {
+  let chats = parse<Chat[]>(read(session, 'agent-chats')) || [];
+  (parse<Chat[]>(read(local, 'agent-kept')) || []).forEach((c) => { if (!chats.some((o) => o.id === c.id)) chats.push(c); });
+  chats = chats.filter((c) => c && c.messages && c.messages.length);
+  const current = read(session, 'agent-current');
+  const chat = chats.find((c) => c.id === current) || chats[0] || blankChat();
+  return { chats, chat, turn: null, shot: null, leftOut: false, asked: 0, settled: 0 };
+}
+
+let state = load();
+const listeners = new Set<() => void>();
+function set(patch: Partial<State>) { state = { ...state, ...patch }; listeners.forEach((l) => l()); }
+export function useAssistant(): State {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
+}
+export const getState = () => state;
+
+function save() {
+  store(session, 'agent-chats', JSON.stringify(state.chats));
+  const kept = state.chats.filter((c) => c.kept);
+  store(local, 'agent-kept', kept.length ? JSON.stringify(kept) : null);
+  store(session, 'agent-current', state.chat.specimen ? null : state.chat.id);
+}
+
+/** Replace a chat (by id) with a changed copy. A chat joins the list with
+    its first message, at the top; the others keep their places. A
+    specimen (the assistant patterns page) is shown, never stored. */
+function putChat(next: Chat) {
+  const listedAlready = state.chats.some((c) => c.id === next.id);
+  let chats = listedAlready ? state.chats.map((c) => (c.id === next.id ? next : c))
+    : !next.specimen && next.messages.length ? [next, ...state.chats] : state.chats;
+  chats = chats.slice(0, MAX_CHATS);
+  set({ chats, chat: state.chat.id === next.id ? next : state.chat });
+  save();
+}
+function chatById(id: string) { return state.chat.id === id ? state.chat : state.chats.find((c) => c.id === id); }
+function sayTo(chatId: string, m: Message) {
+  const c = chatById(chatId);
+  if (c) putChat({ ...c, messages: [...c.messages, m].slice(-40), updated: Date.now() });
+}
+function patchMessage(chatId: string, m: Message, patch: Partial<Message>): Message {
+  const c = chatById(chatId), next = { ...m, ...patch };
+  if (c) putChat({ ...c, messages: c.messages.map((x) => (x === m ? next : x)) });
+  return next;
+}
+
+// ---- asking ----
+let stopTurn: (() => void) | null = null;
+export function stop() { if (stopTurn) stopTurn(); }
+
+function history() {
+  return state.chat.messages.filter((m) => !m.offline).slice(-12).map((m) => {
+    let content = m.md !== undefined ? m.md : (m.text || []).join('\n\n');
+    // a screenshot goes as its text, read once (readShot)
+    if (m.shotText) content = (content ? content + '\n\n' : '') + 'Text of the screenshot I pasted:\n' + m.shotText;
+    return { role: m.from === 'user' ? 'user' : 'assistant', content };
+  }).filter((m) => m.content.trim());
+}
+// Pages the assistant has no index of (noindex: the styleguide, 404) send none.
+export const indexed = !document.querySelector('meta[name="robots"][content*="noindex"]');
+function pageContext() { return indexed && !state.leftOut ? window.AssistantShell.lookingAt() : null; }
+
+export function ask(text: string) {
+  const q = text.trim(), pasted = state.shot;
+  if ((!q && !pasted) || state.turn || q.length > LIMIT) return false;
+  const chatId = state.chat.id;
+  const asked: Message = { from: 'user', text: q ? [q] : [] };
+  if (pasted) asked.image = pasted.thumb;
+  sayTo(chatId, asked);
+  set({ shot: null, asked: state.asked + 1 });
+  if (!window.GuideAI) {     // the stream's script did not load: answer from what is written here
+    setTimeout(() => { sayTo(chatId, { ...answer(q), from: 'assistant', rateable: true }); set({ settled: state.settled + 1 }); }, 350);
+    return true;
+  }
+  if (pasted) { readShot(chatId, asked, pasted, q); return true; }
+  // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
+  const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
+  streamAnswer(q, test ? specimens[test[1]] : undefined);
+  return true;
+}
+
+/** A written answer, streamed as the AI's, in a chat of its own, never
+    stored (the buttons on /assistant-patterns/). Nothing goes to the Worker. */
+export function playSpecimen(s: Specimen) {
+  if (!window.GuideAI || state.turn) return;
+  openChat(blankChat(true));
+  sayTo(state.chat.id, { from: 'user', text: [s.question] });
+  set({ asked: state.asked + 1 });
+  streamAnswer(s.question, s);
+}
+
+// The reply slot appears at once with a step line, in the present tense
+// while the assistant works ("Thinking", then "Reading Home and About" once
+// the Worker says what it read). The first revealed word settles it into
+// the past tense, and the answer grows under it.
+function streamAnswer(q: string, written?: Specimen) {
+  const chatId = state.chat.id;
+  const id = written ? null : newId();
+  let readList: { title: string; path: string }[] = [], started = false;
+  const turn = (patch: Partial<Turn>) => { if (state.turn) set({ turn: { ...state.turn, ...patch } }); };
+  const end = () => { stopTurn = null; set({ turn: null }); };
+  set({ turn: { step: 'Thinking', working: true, shown: null, ages: [] } });
+  stopTurn = window.GuideAI.stream({
+    url: '/api/ask',
+    text: written ? written.answer : undefined,
+    read: written ? written.read : undefined,
+    body: { messages: history(), page: pageContext(), id, chat: tracking() ? chatId : null, track: tracking() },
+    onRead(list: typeof readList) {
+      readList = list;
+      if (!started && list.length) turn({ step: 'Reading ' + readNames(list) });
+    },
+    onReveal(shown: string, ages: number[]) {
+      started = true;
+      turn({ working: false, step: readList.length ? 'Read ' + readNames(readList) : '', shown, ages });
+    },
+    onDone(finalText: string) {
+      end();
+      // A go link in the answer: the assistant takes the visitor there, once,
+      // now (never again when the chat is drawn later).
+      const go = /\[([^\]]+)\]\(go:(\/(?!\/)[^)\s]*)\)/.exec(finalText);
+      const went = go ? { name: go[1], href: go[2] } : null;
+      if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went });
+      set({ settled: state.settled + 1 });
+      if (went) window.AssistantShell.goTo(went.href);
+    },
+    onError(kind: string) {
+      end();
+      sayTo(chatId, offline(kind, q));
+      set({ settled: state.settled + 1 });
+    },
+  }).stop;
+}
+
+// A screenshot: the Worker has a vision model read its text (/api/image)
+// once; that text goes with the question, to the AI and in the chat's
+// history. The picture itself is never stored: only its thumbnail.
+function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
+  const controller = new AbortController();
+  set({ turn: { step: 'Reading the screenshot', working: true, shown: null, ages: [] } });
+  stopTurn = () => controller.abort();
+  const end = () => { stopTurn = null; set({ turn: null }); };
+  fetch('/api/image', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ image: pasted.data }), signal: controller.signal,
+  }).then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+    .then((j) => {
+      end();
+      const text = String(j.text || '').trim();
+      patchMessage(chatId, asked, { shotText: text });
+      if (!text) throw new Error('empty');
+      streamAnswer(q || 'Here is a screenshot.');
+    })
+    .catch((err) => {
+      end();
+      if (err && err.name === 'AbortError') return;
+      sayTo(chatId, { from: 'assistant', offline: true, text: ['I couldn’t read the screenshot just now. You can paste its text instead.'] });
+      set({ settled: state.settled + 1 });
+    });
+}
+
+// ---- the input's extras ----
+export function attach(shot: Shot | null) { set({ shot }); }
+export function leaveOut(leftOut: boolean) { set({ leftOut }); }
+
+// ---- chats ----
+/** Opening a chat: an answer in flight is stopped first (and kept in the
+    chat it belongs to). Each chat starts with the page included. */
+export function openChat(c: Chat) {
+  stop();
+  set({ chat: c, leftOut: false });
+  save();
+}
+export function newChat() { openChat(blankChat()); }
+/** Clear: this chat is deleted (from both lists) and a new, empty one opens. */
+export function clearChat() {
+  stop();
+  const gone = state.chat.id;
+  set({ chats: state.chats.filter((c) => c.id !== gone) });
+  openChat(blankChat());
+}
+/** The visitor's own order: a chat moved to another place in the list. */
+export function moveChat(from: number, to: number) {
+  if (to < 0 || to >= state.chats.length || to === from) return false;
+  const chats = state.chats.slice();
+  chats.splice(to, 0, chats.splice(from, 1)[0]);
+  set({ chats });
+  save();
+  return true;
+}
+export function toggleKeep() { putChat({ ...state.chat, kept: !state.chat.kept }); }
+
+/** A chat's title is its first question, as asked; "New chat" until then. */
+export function titleOf(c: Chat) {
+  const q = c.messages.find((m) => m.from === 'user');
+  if (q && q.text && q.text[0]) return q.text[0].replace(/\s+/g, ' ').trim();
+  return q && q.image ? 'Screenshot' : 'New chat';
+}
+
+// ---- rating an answer ----
+// Only answers the Worker kept have an id (not the written fallbacks),
+// and nothing is sent for a visitor who asked not to be tracked.
+function sendRating(r: { id?: string | null; rating: string; reasons?: string[]; note?: string }) {
+  if (!r.id || !tracking() || !navigator.sendBeacon) return;
+  try { navigator.sendBeacon('/api/feedback', new Blob([JSON.stringify(r)], { type: 'application/json' })); } catch { /* not sent */ }
+}
+export function rate(m: Message, rating: 'up' | 'down') {
+  sendRating({ id: m.id, rating });
+  return patchMessage(state.chat.id, m, { rating });
+}
+/** The reasons and the note join the rating already sent, on the Worker. */
+export function sendFeedback(m: Message, reasons: string[], note: string) {
+  sendRating({ id: m.id, rating: m.rating || 'up', reasons, note });
+  patchMessage(state.chat.id, m, { rated: true });
+}

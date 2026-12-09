@@ -1,0 +1,738 @@
+/* The assistant's panel, as React components (EXPERIMENT "assistant", WEB-24).
+
+   The same markup and classes as the panel in Layout.astro, so
+   styles/components/assistant.css styles both engines; the markup each
+   part expects is documented there. What is on screen is drawn from the
+   state in store.ts.
+
+   Not React's: the panel itself (open, close, its size, the reader's
+   place in the page) stays in public/js/assistant.js and is reached
+   through window.AssistantShell; an answer's markdown and its word fade stay
+   in public/js/guide-ai.js and draw into a node handed to them. */
+import { flushSync } from 'react-dom';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { icons } from '../data/icons';
+import { blankState, cardsFor, client, plainOf, readNames, here, type Message } from './data';
+import {
+  LIMIT, SHOW_FROM, ask, attach, clearChat, indexed, leaveOut, moveChat, newChat, openChat, playSpecimen, rate, read, sendFeedback,
+  session, stop, store, titleOf, toggleKeep, useAssistant, type State, type Turn,
+} from './store';
+
+const shell = () => window.AssistantShell;
+const phone = window.matchMedia('(max-width: 760px)');
+const PLACEHOLDER = 'Ask about Cristian’s work or CV';
+
+// Carried across pages for the session: where the conversation was
+// scrolled to, and anything half-typed (the same record as assistant.js).
+const VIEW = 'guide-view';
+function view(): { top?: number; bottom?: boolean; draft?: string } { try { return JSON.parse(read(session, VIEW) || '') || {}; } catch { return {}; } }
+function saveView(patch: object) { store(session, VIEW, JSON.stringify({ ...view(), ...patch })); }
+
+// ---- icons ----
+// The site's set (src/data/icons.ts). The drawings are raw SVG, so they
+// go in through the page's one Trusted Types policy ("icons"), never
+// through React: only the site's own drawings, nothing a visitor or the
+// model wrote.
+function Icon({ name, twin = false, filled = false, ...rest }: { name: string; twin?: boolean; filled?: boolean; [key: string]: unknown }) {
+  const d = icons[name] || { outline: '' };
+  const html = twin && d.filled ? '<g class="icon-outline">' + d.outline + '</g><g class="icon-filled">' + d.filled + '</g>'
+    : filled && d.filled ? d.filled : d.outline;
+  const ref = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => { if (ref.current) ref.current.innerHTML = shell().iconHTML(html); }, [html]);
+  return <svg ref={ref} className="icon" viewBox="0 0 24 24" aria-hidden="true" data-angular={/^(arrow|chevron)-/.test(name) ? '' : undefined} {...rest} />;
+}
+/** The assistant's own four-point star. */
+function Star() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+      <path d="M8 2.25Q9.5 6.5 13.75 8 9.5 9.5 8 13.75 6.5 9.5 2.25 8 6.5 6.5 8 2.25Z" />
+    </svg>
+  );
+}
+
+// ---- text drawn by guide-ai.js into a node of ours ----
+function Markdown({ md }: { md: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (window.GuideAI) window.GuideAI.renderMarkdown(node, md);
+    else node.textContent = md.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*`]|^- /gm, '');
+  }, [md]);
+  return <div className="assistant-md" ref={ref} />;
+}
+/** What the visitor wrote keeps its shape: line breaks, **bold**, *italic*, `code`. */
+function Inline({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.textContent = '';
+    if (window.GuideAI && window.GuideAI.renderInline) window.GuideAI.renderInline(node, text); else node.textContent = text;
+  }, [text]);
+  return <p ref={ref} />;
+}
+
+// ---- the header: the open chat's title with the list of chats; More; Close ----
+function placeUnder(menu: HTMLElement, button: Element, side: 'left' | 'right') {
+  // A popover lives in the top layer, so it's placed by hand under its button (CSSOM: CSP-safe).
+  const r = button.getBoundingClientRect();
+  menu.style.top = Math.round(r.bottom + 6) + 'px';
+  if (side === 'left') menu.style.left = Math.round(r.left) + 'px';
+  else menu.style.right = Math.round(window.innerWidth - r.right) + 'px';
+}
+function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
+  const { chats, chat } = state;
+  const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const a = chatsMenu.current!, b = moreMenu.current!;
+    const onA = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(a, title.current!, 'left'); };
+    const onB = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(b, more.current!, 'right'); };
+    a.addEventListener('beforetoggle', onA); b.addEventListener('beforetoggle', onB);
+    shell().closeKeys(close.current);   // "Esc" in the Close button's tooltip
+    return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
+  }, []);
+  const hide = (menu: HTMLElement | null) => { if (menu && menu.matches(':popover-open')) menu.hidePopover(); };
+
+  // ---- arranging the chats ----
+  // Dragged with a mouse, or on touch after a moment's hold (a quick swipe
+  // still scrolls the list); with the keyboard, Alt and the arrow keys move
+  // the focused chat, and the arrow keys alone go from chat to chat. New
+  // chat is not in the list: it stays last, under its line.
+  const list = useRef<HTMLUListElement>(null), fresh = useRef<HTMLButtonElement>(null), dragged = useRef(false);
+  const [status, setStatus] = useState('');
+  const count = useRef(chats.length); count.current = chats.length;
+  useEffect(() => {
+    const L = list.current!;
+    const ms = (name: string) => { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return (parseFloat(v) || 0) * (/ms$/.test(v) ? 1 : 1000); };
+    const items = () => Array.from(L.children) as HTMLElement[];
+    const itemOf = (t: EventTarget | null) => { const li = (t as Element).closest && (t as Element).closest('li'); return li && li.parentNode === L ? li as HTMLElement : null; };
+    // Move an item, the others gliding to their new places (FLIP: measured
+    // before and after, animated back to zero). The order is the store's:
+    // it is changed there, and drawn at once so the list can be measured.
+    const moveItem = (li: HTMLElement, to: number) => {
+      const all = items(), from = all.indexOf(li);
+      if (to < 0 || to >= all.length || to === from) return false;
+      const before = all.map((n) => n.getBoundingClientRect().top);
+      flushSync(() => { moveChat(from, to); });
+      const time = ms('--duration-fast');
+      all.forEach((n, i) => {
+        if (n === li || !time) return;
+        const dy = before[i] - n.getBoundingClientRect().top;
+        if (dy) n.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: time, easing: 'ease' });
+      });
+      return true;
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      const li = itemOf(e.target);
+      if (!li || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const all = items(), at = all.indexOf(li), to = at + (e.key === 'ArrowUp' ? -1 : 1);
+      if (e.altKey) {
+        if (moveItem(li, to)) {
+          (li.firstChild as HTMLElement).focus();
+          setStatus(li.textContent + ': ' + (to + 1) + ' of ' + all.length);
+        }
+      } else if (all[to]) (all[to].firstChild as HTMLElement).focus();
+      else if (to >= all.length && fresh.current && !fresh.current.hidden) fresh.current.focus();
+    };
+    let drag: { li: HTMLElement; id: number; y: number; touch: boolean; live: boolean; hold: number } | null = null;
+    const start = () => {
+      if (!drag) return;
+      drag.live = true; dragged.current = true;
+      drag.li.setAttribute('data-dragging', '');
+      L.setAttribute('data-arranging', '');
+      try { drag.li.setPointerCapture(drag.id); } catch { /* the pointer is gone */ }
+    };
+    const down = (e: PointerEvent) => {
+      const li = itemOf(e.target);
+      if (!li || e.button !== 0 || count.current < 2) return;
+      dragged.current = false;
+      drag = { li, id: e.pointerId, y: e.clientY, touch: e.pointerType !== 'mouse', live: false, hold: 0 };
+      // touch: a hold starts it (a quick move is a scroll); mouse: moving does
+      if (drag.touch) drag.hold = window.setTimeout(start, 350);
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      let dy = e.clientY - drag.y;
+      if (!drag.live) {
+        if (Math.abs(dy) < 4) return;
+        if (drag.touch) { clearTimeout(drag.hold); drag = null; return; }   // it was a scroll
+        start();
+      }
+      // Its middle past a neighbour's middle: they swap, and the pointer's
+      // start moves by as much, so it stays under the pointer.
+      const li = drag.li;
+      for (let moved = true; moved;) {
+        moved = false;
+        const mid = li.offsetTop + dy + li.offsetHeight / 2;
+        const below = li.nextElementSibling as HTMLElement | null, above = li.previousElementSibling as HTMLElement | null;
+        const at = items().indexOf(li), was = li.offsetTop;
+        if (below && mid > below.offsetTop + below.offsetHeight / 2) moved = moveItem(li, at + 1);
+        else if (above && mid < above.offsetTop + above.offsetHeight / 2) moved = moveItem(li, at - 1);
+        if (moved) { drag.y += li.offsetTop - was; dy = e.clientY - drag.y; }
+      }
+      li.style.translate = '0 ' + dy + 'px';    // CSSOM: CSP-safe
+    };
+    // touch: once a drag has started, the list must not scroll under it
+    const touch = (e: TouchEvent) => { if (drag && drag.live) e.preventDefault(); };
+    const drop = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      clearTimeout(drag.hold);
+      const li = drag.li, live = drag.live;
+      drag = null;
+      if (!live) return;
+      const dy = parseFloat(li.style.translate.split(' ')[1]) || 0;
+      li.style.translate = '';
+      li.removeAttribute('data-dragging');
+      L.removeAttribute('data-arranging');
+      const time = ms('--duration-fast');
+      if (dy && time) li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: time, easing: 'ease' });
+      setTimeout(() => { dragged.current = false; }, 0);   // after the click this release makes
+    };
+    L.addEventListener('keydown', key); L.addEventListener('pointerdown', down); L.addEventListener('pointermove', move);
+    L.addEventListener('touchmove', touch, { passive: false }); L.addEventListener('pointerup', drop); L.addEventListener('pointercancel', drop);
+    return () => {
+      L.removeEventListener('keydown', key); L.removeEventListener('pointerdown', down); L.removeEventListener('pointermove', move);
+      L.removeEventListener('touchmove', touch); L.removeEventListener('pointerup', drop); L.removeEventListener('pointercancel', drop);
+    };
+  }, []);
+  return (
+    <header className="assistant-header" inert={inert}>
+      {/* No chats yet: no title at all. Then the open chat's, "New chat" while it is empty. */}
+      <h2 hidden={!chats.length}>
+        <button type="button" className="assistant-title" popoverTarget="assistant-chats" aria-haspopup="true" ref={title}>
+          <span data-chat-title>{titleOf(chat)}</span>
+          <Icon name="chevron-down" />
+        </button>
+      </h2>
+      <div className="guide-menu assistant-chats" id="assistant-chats" popover="auto" ref={chatsMenu}>
+        <ul data-chat-list ref={list}>
+          {chats.map((c) => (
+            <li key={c.id}>
+              <button type="button" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
+                onClick={(e) => {
+                  if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
+                  hide(chatsMenu.current); if (c.id !== chat.id) openChat(c);
+                }}>
+                <span>{titleOf(c)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" data-chat-new hidden={!chat.messages.length} ref={fresh}
+          onKeyDown={(e) => { const last = list.current && list.current.lastElementChild; if (e.key === 'ArrowUp' && last) { e.preventDefault(); (last.firstChild as HTMLElement).focus(); } }}
+          onClick={() => { hide(chatsMenu.current); newChat(); focusInput(); }}>
+          <Icon name="add" /><span>New chat</span>
+        </button>
+        {/* for screen readers: how to move a chat, and where it went */}
+        <p id="assistant-chats-how" hidden>Alt and the arrow keys move it.</p>
+        <p className="assistant-chats-status" role="status">{status}</p>
+      </div>
+      <div className="assistant-actions">
+        <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="guide-menu" aria-label="More options" ref={more}>
+          <Icon name="more" filled />
+        </button>
+        <div className="guide-menu" id="guide-menu" popover="auto" ref={moreMenu}>
+          <button type="button" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><span>Keep this chat</span><small>for your next visit</small></button>
+          <button type="button" data-assistant-clear disabled={!chat.messages.length}
+            onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><span>Clear chat</span></button>
+        </div>
+        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
+          ref={close} onClick={() => shell().setOpen(false)}>
+          <Icon name="close" />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// ---- under an answer: Copy, and rating it ----
+type Rated = { m: Message; opener: HTMLElement };
+function Rating({ m, li, onRated }: { m: Message; li: () => HTMLLIElement | null; onRated: (r: Rated) => void }) {
+  const [copied, setCopied] = useState(false);
+  const back = useRef(0);
+  // Copy puts the answer on the clipboard as it reads: formatted (bold,
+  // lists, links made absolute) for apps that take it, plain text for the rest.
+  const copy = () => {
+    const node = li();
+    if (!node) return;
+    const box = document.createElement('div');
+    Array.from(node.children).filter((n) => n.matches('.assistant-md, p:not(.assistant-step), .assistant-links')).forEach((n) => box.appendChild(n.cloneNode(true)));
+    box.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((a) => a.setAttribute('href', a.href));
+    const plain = plainOf(m);
+    const done = () => { setCopied(true); clearTimeout(back.current); back.current = window.setTimeout(() => setCopied(false), 1500); };
+    const rich = window.ClipboardItem && navigator.clipboard.write
+      ? navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([plain], { type: 'text/plain' }),
+          'text/html': new Blob([box.innerHTML], { type: 'text/html' }) })])
+      : Promise.reject();
+    rich.catch(() => navigator.clipboard.writeText(plain)).then(done, () => {});
+  };
+  return (
+    <div className="assistant-rating">
+      <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={copied ? 'Copied' : 'Copy'} onClick={copy}>
+        {copied ? <Icon name="success" key="done" /> : <Icon name="copy" twin key="copy" />}
+      </button>
+      <div role="group" aria-label="Rate this answer">
+        {([['up', 'Helpful', 'like'], ['down', 'Not helpful', 'dislike']] as const).map(([way, label, icon]) => (
+          <button key={way} type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start"
+            data-rate={way} aria-label={label} aria-pressed={m.rating === way}
+            onClick={(e) => onRated({ m: rate(m, way), opener: e.currentTarget })}>
+            <Icon name={icon} twin />
+          </button>
+        ))}
+      </div>
+      {m.rated && <span>Thanks for the feedback</span>}
+    </div>
+  );
+}
+
+const REASONS = {
+  up:   { title: 'Glad it helped! What was good?', reasons: ['Accurate', 'Clear', 'Quick', 'Something else'] },
+  down: { title: 'Sorry about that. What went wrong?', reasons: ['Wrong or made up', 'Didn’t answer my question', 'Too long', 'Something else'] },
+};
+/* Feedback on an answer: a modal of this panel only (styles/components/
+   modal.css). The rest of the panel goes inert while it is open, the page
+   does not. Its content stays when it closes, so it fades out whole. */
+function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void }) {
+  const last = useRef<Rated | null>(null);
+  if (rated) last.current = rated;
+  const shown = rated || last.current;
+  const way = (shown && shown.m.rating) || 'up';
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!rated) return;
+    setPicked([]); setNote('');
+    // the first thing to act on, not the close button in the header
+    const first = wrap.current && wrap.current.querySelector<HTMLElement>('.chip, textarea');
+    if (first) first.focus();
+  }, [rated]);
+  return (
+    <div className="panel-modal" data-feedback hidden={!rated} ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <dialog open aria-modal="true" aria-labelledby="feedback-title">
+        <form onSubmit={(e) => { e.preventDefault(); if (rated) sendFeedback(rated.m, picked, note.trim()); onClose(); }}>
+          <header className="modal-header">
+            <h3 id="feedback-title" data-feedback-title>{REASONS[way].title}</h3>
+            <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-feedback-cancel aria-label="Skip" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          </header>
+          <ul className="chips feedback-reasons" data-feedback-reasons aria-label="Reasons">
+            {REASONS[way].reasons.map((label) => (
+              <li key={label}>
+                <button type="button" className="chip" aria-pressed={picked.includes(label)}
+                  onClick={() => setPicked(picked.includes(label) ? picked.filter((p) => p !== label) : [...picked, label])}>{label}</button>
+              </li>
+            ))}
+          </ul>
+          <textarea className="field" rows={3} aria-label="Anything to add? (optional)" placeholder="Anything to add? (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div>
+            <button type="submit" className="button"><span>Send</span></button>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  );
+}
+
+// ---- one message of the chat ----
+function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }) {
+  const li = useRef<HTMLLIElement>(null);
+  const cards = cardsFor(m);
+  const hasRead = !!m.read && (typeof m.read === 'string' || m.read.length > 0);
+  return (
+    <li data-from={m.from} ref={li}>
+      {hasRead && <p className="assistant-step">{'Read ' + readNames(m.read)}</p>}
+      {m.md !== undefined && <Markdown md={m.md} />}
+      {/* the case studies the answer links to, or names: cards under it */}
+      {cards.length > 0 && (
+        <ul className="assistant-cards">
+          {cards.map((p) => (
+            <li key={p.slug}>
+              <a href={p.href}>
+                {p.thumb && <img src={p.thumb} alt="" width={48} height={48} />}
+                <span><strong>{p.title}</strong><span>{client(p)}</span></span>
+                <Icon name="arrow-right" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {m.image && <img className="assistant-shot" src={m.image} alt="Pasted screenshot" />}
+      {(m.text || []).map((t, i) => (m.from === 'user' ? <Inline key={i} text={t} /> : <p key={i}>{t}</p>))}
+      {m.links && <ul className="assistant-links">{m.links.map((l) => <li key={l[1]}><a href={l[1]}>{l[0]}</a></li>)}</ul>}
+      {m.suggestions && m.suggestions.length > 0 && (
+        <ul className="assistant-suggestions">
+          {m.suggestions.map((q) => <li key={q}><button type="button" onClick={() => ask(q)}>{q}</button></li>)}
+        </ul>
+      )}
+      {/* what the assistant did, after what it said: a link to go again */}
+      {m.went && <p className="assistant-step"><a href={m.went.href} data-go="">{'Went to ' + m.went.name}</a></p>}
+      {m.rateable && <Rating m={m} li={() => li.current} onRated={onRated} />}
+    </li>
+  );
+}
+/** The answer being written: its step line, then the words as they come. */
+function TurnItem({ turn }: { turn: Turn }) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!body.current || turn.shown === null || !window.GuideAI) return;
+    window.GuideAI.renderMarkdown(body.current, turn.shown);
+    window.GuideAI.fadeNewest(body.current, turn.ages);
+  }, [turn.shown, turn.ages]);
+  return (
+    <li data-from="assistant" className={turn.shown === null ? 'assistant-pending' : undefined}>
+      {turn.step && <p className="assistant-step" data-working={turn.working ? '' : undefined}>{turn.step}</p>}
+      {turn.shown !== null && <div className="assistant-md" ref={body} />}
+    </li>
+  );
+}
+
+// ---- the thread: the blank state, the log, Jump to latest ----
+/* The scroll model (the same as assistant.js). The newest question is
+   pinned to the TOP and the reply grows down into empty space below it,
+   so the view never moves while an answer streams.
+     asked:   a full panel height of trailing space, then snap the
+              question to the top (two frames: commit, then paint).
+     settled: just enough space to keep the question at the top of a
+              short reply, or a resting tail under a long one.
+     the visitor scrolls during a turn: hands off until their next send. */
+const JUMP_SLACK = 24;   // px the latest message may hide before "jump" shows
+function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRated: (r: Rated) => void }) {
+  const { chat, turn } = state;
+  const thread = useRef<HTMLDivElement>(null), log = useRef<HTMLOListElement>(null), spacer = useRef<HTMLLIElement>(null);
+  const [jumpHidden, setJumpHidden] = useState(true);
+  const scroll = useRef<ReturnType<typeof model> | null>(null);
+  function model() {
+    const L = log.current!, S = spacer.current!, T = thread.current!;
+    let userScrolled = false, frame = 0;
+    const restSpace = () => {
+      const v = getComputedStyle(L).getPropertyValue('--chat-rest-space').trim();
+      return parseFloat(v) * (v.endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
+    };
+    const scrollPad = () => parseFloat(getComputedStyle(L).scrollPaddingTop) || 0;
+    const setSpacer = (h: number) => { S.style.height = Math.max(0, Math.round(h)) + 'px'; };   // CSSOM: CSP-safe
+    // A node's top inside the scrolled content, from rect differences.
+    const topInLog = (node: Element) => node.getBoundingClientRect().top - L.getBoundingClientRect().top + L.scrollTop - scrollPad();
+    const lastQuestion = () => { const u = L.querySelectorAll('[data-from="user"]'); return u[u.length - 1]; };
+    const scrollLog = (top: number, smooth = false) => L.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+    // Jump to latest: only while the latest message hides more than
+    // JUMP_SLACK below the fold. Also the edge fades (data-above, data-below).
+    const updateJump = () => {
+      const last = S.previousElementSibling;
+      const below = last ? last.getBoundingClientRect().bottom - L.getBoundingClientRect().bottom : 0;
+      setJumpHidden(!last || below <= JUMP_SLACK);
+      T.toggleAttribute('data-above', L.scrollTop > 0);
+      T.toggleAttribute('data-below', below > 1);
+    };
+    const updateJumpSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(updateJump); };
+    return {
+      restSpace, setSpacer, updateJump, updateJumpSoon,
+      taken() { userScrolled = true; },
+      fresh() { userScrolled = false; },
+      pin() {
+        const node = lastQuestion();
+        if (!node) return;
+        userScrolled = false;
+        setSpacer(L.clientHeight);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!userScrolled && node.isConnected) scrollLog(topInLog(node));   // snap, never smooth: content is about to move
+          updateJump();
+        }));
+      },
+      settle() {
+        const anchor = lastQuestion();
+        if (!anchor) { setSpacer(restSpace()); updateJump(); return; }
+        const at = topInLog(anchor), end = L.scrollHeight - S.offsetHeight;
+        setSpacer(end - at >= L.clientHeight ? restSpace() : Math.max(restSpace(), at + L.clientHeight - end));
+        if (!userScrolled) scrollLog(at);       // re-pin; a visitor who scrolled is left where they are
+        updateJump();
+      },
+      jump() {
+        userScrolled = true;                    // the visitor has taken over
+        const last = S.previousElementSibling as HTMLElement | null;
+        if (last) scrollLog(topInLog(last) + scrollPad() + last.offsetHeight + restSpace() - L.clientHeight, true);
+      },
+    };
+  }
+  // First draw: where the conversation was left, else its latest message.
+  useLayoutEffect(() => {
+    const s = scroll.current = model(), L = log.current!, v = view();
+    s.setSpacer(s.restSpace());
+    L.scrollTop = typeof v.top === 'number' && !v.bottom ? v.top : L.scrollHeight;
+    s.updateJump();
+    const taken = () => s.taken();   // any scroll by the visitor wins for the rest of the turn
+    const types = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+    types.forEach((t) => L.addEventListener(t, taken, { passive: true }));
+    L.addEventListener('scroll', s.updateJumpSoon, { passive: true });
+    const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
+    window.addEventListener('pagehide', leave);
+    return () => {
+      types.forEach((t) => L.removeEventListener(t, taken));
+      L.removeEventListener('scroll', s.updateJumpSoon);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, []);
+  const first = useRef(true);
+  // Another chat opened: redrawn, on its latest message.
+  useLayoutEffect(() => {
+    if (first.current) return;
+    const s = scroll.current!, L = log.current!;
+    store(session, VIEW, null);
+    s.fresh(); s.setSpacer(s.restSpace());
+    L.scrollTop = chat.messages.length ? L.scrollHeight : 0;
+    s.updateJump();
+  }, [chat.id]);
+  useLayoutEffect(() => { if (!first.current) scroll.current!.pin(); }, [state.asked]);
+  useEffect(() => { if (!first.current) requestAnimationFrame(() => scroll.current!.settle()); }, [state.settled]);
+  useEffect(() => { if (!first.current) scroll.current!.updateJumpSoon(); }, [turn]);   // the view itself never moves
+  useEffect(() => { first.current = false; }, []);
+
+  // Links in the chat. A go link on this page: the assistant's move again.
+  // Any other link of this site, on a phone, where the panel covers the
+  // page: the panel slides away first, then the page goes.
+  const onClick = (e: MouseEvent<HTMLOListElement>) => {
+    const a = (e.target as Element).closest && (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const u = new URL(a.href);
+    if (u.origin !== location.origin) return;            // LinkedIn, email: as they are
+    const samePage = u.pathname.replace(/\/?$/, '/') === here;
+    if (a.hasAttribute('data-go') && samePage) { e.preventDefault(); shell().goTo(a.getAttribute('href')); return; }
+    if (!phone.matches || !shell().isOpen()) return;
+    e.preventDefault();
+    shell().setOpen(false);
+    setTimeout(() => location.assign(u.pathname + u.search + u.hash), shell().panelMs());
+  };
+
+  const blank = blankState();
+  const has = chat.messages.length > 0 || !!turn;
+  return (
+    <div className="assistant-thread" ref={thread} inert={inert}>
+      {/* The blank state: a question, no greeting, and this room's topics as cards. */}
+      <section className="assistant-empty" aria-labelledby="guide-empty-title" hidden={has}>
+        <span className="assistant-mark" aria-hidden="true" />
+        <h3 id="guide-empty-title" data-empty-title>{blank.title}</h3>
+        <ul className="assistant-options" data-empty-options>
+          {blank.options.map((o) => (
+            <li key={o.q}>
+              <button type="button" onClick={() => ask(o.q)}>
+                <span>{o.icon === 'sparkle' ? <Star /> : <Icon name={o.icon} />}</span>
+                <strong>{o.title}</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <ol className="assistant-log" aria-live="polite" ref={log} onClick={onClick}>
+        {chat.messages.map((m, i) => <MessageItem key={chat.id + ':' + i} m={m} onRated={onRated} />)}
+        {turn && <TurnItem turn={turn} />}
+        <li className="assistant-spacer" aria-hidden="true" ref={spacer} />
+      </ol>
+      <button type="button" className="assistant-jump" data-tooltip="top" aria-label="Jump to latest" hidden={jumpHidden} onClick={() => scroll.current!.jump()}>
+        <Icon name="arrow-down" />
+      </button>
+    </div>
+  );
+}
+
+// ---- the input ----
+// A screenshot is shrunk in the browser (at most 1600px, JPEG) and shown
+// as a thumbnail above the text until sent or removed.
+function shrink(file: File, max: number, quality: number) {
+  return createImageBitmap(file).then((bmp) => {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);   // a transparent screenshot reads as on white
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', quality);
+  });
+}
+function take(file: File | null | undefined, then: () => void) {
+  if (!file || !/^image\//.test(file.type)) return;
+  Promise.all([shrink(file, 1600, 0.85), shrink(file, 400, 0.7)])
+    .then((r) => { attach({ data: r[0], thumb: r[1] }); then(); })
+    .catch(() => {});
+}
+const carriesImage = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.items || []).some((i) => i.kind === 'file' && /^image\//.test(i.type));
+
+// The page's name as the step line says it (worker/index.js, pageName).
+const pageLabel = (({ '/': 'Home', '/about/': 'About', '/contact/': 'Contact' } as Record<string, string>)[here] ||
+  (document.querySelector('[data-menu-current]') || { textContent: '' }).textContent || '').trim();
+
+/* What the assistant reads with the question: the page, and the section in
+   view, kept current as the visitor scrolls -- exactly what is sent.
+   × leaves it out; it stays as a dashed chip that puts it back. */
+function PageChip({ leftOut }: { leftOut: boolean }) {
+  const [name, setName] = useState(pageLabel);
+  const out = useRef<HTMLButtonElement>(null), back = useRef<HTMLButtonElement>(null), moved = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const now = () => { frame = 0; const h = shell().lookingAt().heading; setName(pageLabel + (h && h !== 'intro' && h !== pageLabel ? ' · ' + h : '')); };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(now); };
+    const scroller = document.querySelector('.page');
+    window.addEventListener('scroll', soon, { passive: true });
+    window.addEventListener('resize', soon);
+    if (scroller) scroller.addEventListener('scroll', soon, { passive: true });
+    soon();
+    return () => {
+      window.removeEventListener('scroll', soon); window.removeEventListener('resize', soon);
+      if (scroller) scroller.removeEventListener('scroll', soon);
+    };
+  }, []);
+  // keep the keyboard where it was: on the chip that replaced the other
+  useEffect(() => { if (moved.current) { moved.current = false; (leftOut ? back.current : out.current)?.focus(); } }, [leftOut]);
+  const swap = (to: boolean) => { moved.current = true; leaveOut(to); };
+  return (
+    <p className="assistant-context" hidden={!indexed || !pageLabel}>
+      <span className="assistant-context-chip" hidden={leftOut}>
+        <Icon name="page" />
+        <span className="assistant-context-label">Sent with your question: </span>
+        <span data-context-name>{name}</span>
+        <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label="Leave this page out" ref={out} onClick={() => swap(true)}>
+          <Icon name="close" />
+        </button>
+      </span>
+      <button type="button" className="assistant-context-chip" data-context-add hidden={!leftOut} ref={back} onClick={() => swap(false)}>
+        <Icon name="add" />
+        <span className="assistant-context-label">Include </span>
+        <span data-context-name>{name}</span>
+      </button>
+    </p>
+  );
+}
+
+function Composer({ state, inert, input }: { state: State; inert: boolean; input: RefObject<HTMLTextAreaElement | null> }) {
+  const { turn, shot, chat } = state;
+  const [value, setValue] = useState(() => view().draft || '');
+  const [dropping, setDropping] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const draft = useRef(value); draft.current = value;
+  const focus = () => input.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    const leave = () => saveView({ draft: draft.current });
+    window.addEventListener('pagehide', leave);
+    // A screenshot dropped anywhere on the panel; the input lights while one is over it.
+    const panel = document.getElementById('assistant')!;
+    let drags = 0;
+    const enter = (e: DragEvent) => { if (carriesImage(e)) { drags++; setDropping(true); } };
+    const over = (e: DragEvent) => { if (carriesImage(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
+    const out = (e: DragEvent) => { if (carriesImage(e) && --drags <= 0) { drags = 0; setDropping(false); } };
+    const drop = (e: DragEvent) => { drags = 0; setDropping(false); if (carriesImage(e)) { e.preventDefault(); take(e.dataTransfer!.files[0], focus); } };
+    panel.addEventListener('dragenter', enter); panel.addEventListener('dragover', over);
+    panel.addEventListener('dragleave', out); panel.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      panel.removeEventListener('dragenter', enter); panel.removeEventListener('dragover', over);
+      panel.removeEventListener('dragleave', out); panel.removeEventListener('drop', drop);
+    };
+  }, []);
+
+  // How long the question is: the count shows near the limit; over it,
+  // Send waits and the count says by how much.
+  const n = value.length, over = n > LIMIT, counting = n >= SHOW_FROM;
+  const busy = !!turn;
+  const can = !over && (!!value.trim() || !!shot);
+  const send = () => { if (ask(value)) setValue(''); };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Cmd/Ctrl + B and I: bold and italic. A text box shows no styling,
+    // so the selection is wrapped in the marks (**bold**, *italic*) and
+    // the sent message shows it styled. Pressed again, the marks come off.
+    const el = e.currentTarget, key = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (key === 'b' || key === 'i')) {
+      e.preventDefault();
+      const mark = key === 'b' ? '**' : '*', k = mark.length;
+      const a = el.selectionStart, b = el.selectionEnd, v = el.value, picked = v.slice(a, b);
+      const wrapped = v.slice(a - k, a) === mark && v.slice(b, b + k) === mark &&
+                      (k === 2 || (v.charAt(a - 2) !== '*' || v.slice(a - 3, a) === '***'));   // "*" inside "**" is bold, not italic
+      let text: string, from: number, to: number;
+      if (wrapped) { el.setSelectionRange(a - k, b + k); text = picked; from = a - k; to = b - k; }
+      else { text = mark + picked + mark; from = a + k; to = b + k; }
+      // (insertText keeps the box's own undo; setRangeText is the fallback)
+      if (!document.execCommand || !document.execCommand('insertText', false, text)) { el.setRangeText(text); setValue(el.value); }
+      el.setSelectionRange(from, to);
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  };
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const img = Array.from(e.clipboardData.items).find((i) => i.kind === 'file' && /^image\//.test(i.type));
+    if (!img || e.clipboardData.getData('text/plain')) return;   // text (with a picture of it, from some apps) pastes as text
+    e.preventDefault();
+    take(img.getAsFile(), focus);
+  };
+
+  return (
+    <form className="assistant-composer" inert={inert} data-busy={busy ? '' : undefined} data-dropping={dropping ? '' : undefined}
+      onSubmit={(e) => { e.preventDefault(); if (busy) stop(); else send(); }}>
+      <PageChip leftOut={state.leftOut} />
+      {/* A screenshot pasted, picked, or dropped, until it is sent or removed. */}
+      <figure className="assistant-attachment" hidden={!shot}>
+        <img alt="Pasted screenshot" src={shot ? shot.thumb : undefined} />
+        <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label="Remove screenshot"
+          onClick={() => { attach(null); focus(); }}>
+          <Icon name="close" />
+        </button>
+      </figure>
+      <textarea rows={2} aria-label="Message" ref={input} value={value}
+        placeholder={chat.messages.length || turn ? PLACEHOLDER : 'Something else…'}
+        aria-invalid={over ? true : undefined} aria-describedby={counting ? 'assistant-count' : undefined}
+        onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
+      <div>
+        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start" aria-label="Add a screenshot" data-attach onClick={() => picker.current?.click()}>
+          <Icon name="paperclip" />
+        </button>
+        <input type="file" accept="image/png, image/jpeg, image/webp" hidden data-attach-file ref={picker}
+          onChange={(e) => { take(e.target.files && e.target.files[0], focus); e.target.value = ''; }} />
+        <p className="assistant-count" id="assistant-count" hidden={!counting} data-over={over ? '' : undefined}>
+          {over && <Icon name="danger" twin />}
+          {n.toLocaleString('en') + ' / ' + LIMIT.toLocaleString('en')}
+        </p>
+        {/* Send; while an answer streams it becomes Stop, in the same place. */}
+        <button type="submit" className="button" data-has-text="false" data-tooltip="end" aria-label={busy ? 'Stop' : 'Send'} disabled={busy ? false : !can}>
+          <Icon name="arrow-up" data-icon="send" />
+          <Icon name="stop" filled data-icon="stop" />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---- the panel's inside ----
+export function Assistant() {
+  const state = useAssistant();
+  const [rated, setRated] = useState<Rated | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const focusInput = () => input.current?.focus({ preventScroll: true });
+  const closeFeedback = () => setRated(null);
+  const open = useRef(false); open.current = !!rated;
+  // closed: focus goes back to the thumb that opened it (once the panel is no longer inert)
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (rated) opener.current = rated.opener;
+    else if (opener.current) { opener.current.focus(); opener.current = null; }
+  }, [rated]);
+  useEffect(() => {
+    const s = shell();
+    s.focusInput = focusInput;
+    // Escape closes the innermost layer first: the feedback dialog, then the panel.
+    s.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
+    s.specimen = (spec: Parameters<typeof playSpecimen>[0], from: HTMLElement) => { s.setOpen(true, from); playSpecimen(spec); };
+    return () => { s.focusInput = s.escape = s.specimen = null; };
+  }, []);
+  return (
+    <>
+      <Header state={state} inert={!!rated} focusInput={focusInput} />
+      <Thread state={state} inert={!!rated} onRated={setRated} />
+      <Composer state={state} inert={!!rated} input={input} />
+      <p className="assistant-disclaimer" inert={!!rated}>AI can make mistakes. Check what matters.</p>
+      <Feedback rated={rated} onClose={closeFeedback} />
+    </>
+  );
+}
