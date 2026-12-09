@@ -250,7 +250,6 @@
        buttons' icons under it (20px), which sit inside boxes at 12 */
     padding-inline-start: var(--space-1);
   }
-  .assistant-composer textarea::placeholder { color: var(--text-quaternary); }
   /* a pasted screenshot, above the text. Remove is the system's xs
      squircle, 4px in from the top and right, in the tooltip's dark fill
      so its icon reads on any picture; the thumbnail's corner is 12px
