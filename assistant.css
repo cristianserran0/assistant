@@ -222,7 +222,7 @@
     align-items: flex-start;
     gap: var(--space-2);
     width: 100%;
-    padding: var(--space-3) var(--space-2);
+    padding: var(--space-2);   /* a 40px row on one line */
     border: none;
     border-radius: var(--radius-md);
     background: none;
@@ -244,6 +244,10 @@
     .assistant-suggestions button:hover { background-color: var(--state-hovered-tint); }
   }
   .assistant-suggestions button:active { background-color: var(--state-pressed-tint); }
+  /* a finger needs more than 40px: 48px rows on touch screens */
+  @media (pointer: coarse) {
+    .assistant-suggestions button { padding-block: var(--space-3); }
+  }
 
   /* ---- where you are: above the composer, rewritten per page ---- */
   /* ---- composer ---- */
