@@ -1,4 +1,4 @@
-// @ts-nocheck -- moved as it was from src/assistant/stream.ts (plain JavaScript); typed when it is next changed
+// @ts-nocheck -- moved as it was from the script it used to be (plain JavaScript); typed when it is next changed
 /* The assistant's answers as they arrive: streaming, a steady reveal,
    always-valid markdown. Three ideas:
 
@@ -14,6 +14,8 @@
    Links are allowed only to this site's paths and to http(s). The
    components (Assistant.tsx) hand it a node to draw into: the same words
    are drawn again on every tick, which is this file's job, not React's. */
+import { config } from './config';
+
 var WORD_MS = 60;     // one word every 60 ms: a steady reading pace
 var FADE_MS = 280;    // how long a new word takes to fade in (CSS .word)
 
@@ -185,19 +187,22 @@ function hideIncompleteLink(text) {
 
 // ---- markdown -> DOM (paragraphs, lists, headings, bold, italic, code, links) ----
 var INLINE = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g;
-// A link the model wrote: kept only if it goes somewhere of Cristian's --
-// a page of this site (not the bare "/", which models use as a
-// placeholder), his LinkedIn, or email. Anything else shows as plain
-// text: a visitor who talks the model into writing a link to some other
-// site (prompt injection) gets words, not a link. So does a link to the
-// page the visitor is already on (the prompt says so too; this holds
-// when the model forgets).
+// A link the model wrote: kept only if it goes somewhere of the site's --
+// one of its pages (not the bare "/", which models use as a placeholder),
+// or an address the site allows (config.ts, `links`). Anything else shows
+// as plain text: a visitor who talks the model into writing a link to
+// some other site (prompt injection) gets words, not a link. So does a
+// link to the page the visitor is already on (the prompt says so too;
+// this holds when the model forgets).
 function here(u) {
   var trim = function (p) { return p.replace(/[?#].*$/, '').replace(/\/?$/, '/'); };
   return u.charAt(0) === '/' && trim(u) === trim(location.pathname);
 }
-var OURS = /^(https:\/\/(www\.)?linkedin\.com\/in\/cristianserrano\/?$|https:\/\/(www\.)?cristianserrano\.ar(\/|$)|mailto:cristianserrano@outlook\.com(\?|$)|\/(?!\/))/;
-function safeHref(u) { return u !== '/' && !here(u) && OURS.test(u) ? u : null; }
+var PAGE = /^\/(?!\/)/;
+function safeHref(u) {
+  var allowed = config().links;
+  return u !== '/' && !here(u) && (PAGE.test(u) || (allowed && allowed.test(u))) ? u : null;
+}
 export function renderInline(parent, text) {
   var at = 0, m;
   INLINE.lastIndex = 0;

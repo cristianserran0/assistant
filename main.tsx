@@ -1,6 +1,7 @@
 /* The assistant's chat as a React app: the entry.
 
-   Loaded on every page by Layout.astro. It takes over the inside of the
+   Loaded on every page by Layout.astro, which hands it this site's
+   configuration (src/data/assistant-site.ts). It takes over the inside of the
    panel (<aside id="assistant">), which until now showed the markup the
    page came with; the panel itself is run by public/js/assistant-shell.js,
    which was there first.
@@ -12,10 +13,13 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Assistant } from './Assistant';
 import { ask } from './store';
+import { configure, type Config } from './config';
 
 const VIEW = 'guide-view';   // the draft and the chat's scroll, kept from page to page (Assistant.tsx)
 
-export function mount() {
+/** `site`: what the site gives the assistant (config.ts). */
+export function mount(site?: Partial<Config>) {
+  configure(site);
   const panel = document.getElementById('assistant');
   const shell = window.AssistantShell;
   if (!panel || !shell) return;

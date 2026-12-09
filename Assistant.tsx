@@ -11,17 +11,16 @@
    stream.ts, which draws into a node handed to it. */
 import { flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
-import { icons } from '../data/icons';
+import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
-import { blankState, cardsFor, client, plainOf, readNames, here, type Message } from './data';
+import { blankState, cardsFor, plainOf, readNames, here, type Message } from './data';
 import {
-  LIMIT, SHOW_FROM, ask, attach, clearChat, indexed, leaveOut, moveChat, newChat, openChat, playSpecimen, rate, read, sendFeedback,
+  LIMIT, SHOW_FROM, ask, attach, clearChat, leaveOut, moveChat, newChat, openChat, playSpecimen, rate, read, sendFeedback,
   session, stop, store, titleOf, toggleKeep, useAssistant, type State, type Turn,
 } from './store';
 
 const shell = () => window.AssistantShell;
 const phone = window.matchMedia('(max-width: 760px)');
-const PLACEHOLDER = 'Ask about Cristian’s work or CV';
 
 // Carried across pages for the session: where the conversation was
 // scrolled to, and anything half-typed (the same record as src/assistant/).
@@ -30,12 +29,12 @@ function view(): { top?: number; bottom?: boolean; draft?: string } { try { retu
 function saveView(patch: object) { store(session, VIEW, JSON.stringify({ ...view(), ...patch })); }
 
 // ---- icons ----
-// The site's set (src/data/icons.ts). The drawings are raw SVG, so they
-// go in through the page's one Trusted Types policy ("icons"), never
-// through React: only the site's own drawings, nothing a visitor or the
-// model wrote.
+// The site's set (config.ts). The drawings are raw SVG, so they go in
+// through the page's one Trusted Types policy ("icons"), never through
+// React: only the site's own drawings, nothing a visitor or the model
+// wrote.
 function Icon({ name, twin = false, filled = false, ...rest }: { name: string; twin?: boolean; filled?: boolean; [key: string]: unknown }) {
-  const d = icons[name] || { outline: '' };
+  const d = config().icons[name] || { outline: '' };
   const html = twin && d.filled ? '<g class="icon-outline">' + d.outline + '</g><g class="icon-filled">' + d.filled + '</g>'
     : filled && d.filled ? d.filled : d.outline;
   const ref = useRef<SVGSVGElement>(null);
@@ -352,10 +351,10 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
       {cards.length > 0 && (
         <ul className="assistant-cards">
           {cards.map((p) => (
-            <li key={p.slug}>
+            <li key={p.href}>
               <a href={p.href}>
                 {p.thumb && <img src={p.thumb} alt="" width={48} height={48} />}
-                <span><strong>{p.title}</strong><span>{client(p)}</span></span>
+                <span><strong>{p.title}</strong>{p.sub && <span>{p.sub}</span>}</span>
                 <Icon name="arrow-right" />
               </a>
             </li>
@@ -563,13 +562,12 @@ function take(file: File | null | undefined, then: () => void) {
 const carriesImage = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.items || []).some((i) => i.kind === 'file' && /^image\//.test(i.type));
 
 // The page's name as the step line says it (worker/index.js, pageName).
-const pageLabel = (({ '/': 'Home', '/about/': 'About', '/contact/': 'Contact' } as Record<string, string>)[here] ||
-  (document.querySelector('[data-menu-current]') || { textContent: '' }).textContent || '').trim();
-
 /* What the assistant reads with the question: the page, and the section in
    view, kept current as the visitor scrolls -- exactly what is sent.
    × leaves it out; it stays as a dashed chip that puts it back. */
 function PageChip({ leftOut }: { leftOut: boolean }) {
+  // the page's name, and whether it has one to send: the shell knows the site
+  const pageLabel: string = shell().pageLabel || '';
   const [name, setName] = useState(pageLabel);
   const out = useRef<HTMLButtonElement>(null), back = useRef<HTMLButtonElement>(null), moved = useRef(false);
   useEffect(() => {
@@ -590,7 +588,7 @@ function PageChip({ leftOut }: { leftOut: boolean }) {
   useEffect(() => { if (moved.current) { moved.current = false; (leftOut ? back.current : out.current)?.focus(); } }, [leftOut]);
   const swap = (to: boolean) => { moved.current = true; leaveOut(to); };
   return (
-    <p className="assistant-context" hidden={!indexed || !pageLabel}>
+    <p className="assistant-context" hidden={!pageLabel}>
       <span className="assistant-context-chip" hidden={leftOut}>
         <Icon name="page" />
         <span className="assistant-context-label">Sent with your question: </span>
@@ -682,7 +680,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
         </button>
       </figure>
       <textarea rows={2} aria-label="Message" ref={input} value={value}
-        placeholder={chat.messages.length || turn ? PLACEHOLDER : 'Something else…'}
+        placeholder={chat.messages.length || turn ? config().placeholder : 'Something else…'}
         aria-invalid={over ? true : undefined} aria-describedby={counting ? 'assistant-count' : undefined}
         onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
       <div>

@@ -12,7 +12,8 @@
 
    The stream itself (pacing, the word fade, the markdown) is stream.ts. */
 import { useSyncExternalStore } from 'react';
-import { answer, offline, readNames, specimens, type Message, type Specimen } from './data';
+import { config, type Specimen } from './config';
+import { offline, readNames, type Message } from './data';
 import { stream } from './stream';
 
 declare global {
@@ -110,9 +111,8 @@ function history() {
     return { role: m.from === 'user' ? 'user' : 'assistant', content };
   }).filter((m) => m.content.trim());
 }
-// Pages the assistant has no index of (noindex: the styleguide, 404) send none.
-export const indexed = !document.querySelector('meta[name="robots"][content*="noindex"]');
-function pageContext() { return indexed && !state.leftOut ? window.AssistantShell.lookingAt() : null; }
+// Pages the assistant has no index of send none (the shell says which).
+function pageContext() { return window.AssistantShell.indexed && !state.leftOut ? window.AssistantShell.lookingAt() : null; }
 
 export function ask(text: string) {
   const q = text.trim(), pasted = state.shot;
@@ -125,7 +125,7 @@ export function ask(text: string) {
   if (pasted) { readShot(chatId, asked, pasted, q); return true; }
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
-  streamAnswer(q, test ? specimens[test[1]] : undefined);
+  streamAnswer(q, test ? config().specimens[test[1]] : undefined);
   return true;
 }
 
@@ -151,7 +151,7 @@ function streamAnswer(q: string, written?: Specimen) {
   const end = () => { stopTurn = null; set({ turn: null }); };
   set({ turn: { step: 'Thinking', working: true, shown: null, ages: [] } });
   stopTurn = stream({
-    url: '/api/ask',
+    url: config().endpoints.ask,
     text: written ? written.answer : undefined,
     read: written ? written.read : undefined,
     body: { messages: history(), page: pageContext(), id, chat: tracking() ? chatId : null, track: tracking() },
@@ -189,7 +189,7 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
   set({ turn: { step: 'Reading the screenshot', working: true, shown: null, ages: [] } });
   stopTurn = () => controller.abort();
   const end = () => { stopTurn = null; set({ turn: null }); };
-  fetch('/api/image', {
+  fetch(config().endpoints.image, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ image: pasted.data }), signal: controller.signal,
   }).then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
@@ -251,7 +251,7 @@ export function titleOf(c: Chat) {
 // and nothing is sent for a visitor who asked not to be tracked.
 function sendRating(r: { id?: string | null; rating: string; reasons?: string[]; note?: string }) {
   if (!r.id || !tracking() || !navigator.sendBeacon) return;
-  try { navigator.sendBeacon('/api/feedback', new Blob([JSON.stringify(r)], { type: 'application/json' })); } catch { /* not sent */ }
+  try { navigator.sendBeacon(config().endpoints.feedback, new Blob([JSON.stringify(r)], { type: 'application/json' })); } catch { /* not sent */ }
 }
 export function rate(m: Message, rating: 'up' | 'down') {
   sendRating({ id: m.id, rating });
