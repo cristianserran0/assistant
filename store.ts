@@ -27,12 +27,14 @@ export interface Chat { id: string; kept: boolean; updated: number; messages: Me
 /** The answer in progress: its step line, and the words shown so far. */
 export interface Turn { step: string; working: boolean; shown: string | null; ages: number[] }
 export interface Shot { data: string; thumb: string }
+/** A part of the page: its section's heading ("intro": the top), the part's own name if it is inside one, and what the chip says. */
+export interface Pick { heading: string; part: string; label: string }
 export interface State {
   chats: Chat[];
   chat: Chat;
   turn: Turn | null;
   shot: Shot | null;
-  leftOut: boolean;     // the page is not sent with the question (the chip's ×)
+  picks: Pick[];        // the parts of the page the visitor pointed at (the chips in the input)
   asked: number;        // counts questions: the log pins the newest to the top
   settled: number;      // counts finished turns: the log settles its space
 }
@@ -59,7 +61,7 @@ function load(): State {
   chats = chats.filter((c) => c && c.messages && c.messages.length);
   const current = read(session, 'agent-current');
   const chat = chats.find((c) => c.id === current) || chats[0] || blankChat();
-  return { chats, chat, turn: null, shot: null, leftOut: false, asked: 0, settled: 0 };
+  return { chats, chat, turn: null, shot: null, picks: [], asked: 0, settled: 0 };
 }
 
 let state = load();
@@ -111,8 +113,14 @@ function history() {
     return { role: m.from === 'user' ? 'user' : 'assistant', content };
   }).filter((m) => m.content.trim());
 }
+// The page always goes with a question (its address and the section in
+// view; the Worker has the text), with the parts the visitor pointed at.
 // Pages the assistant has no index of send none (the shell says which).
-function pageContext() { return window.AssistantShell.indexed && !state.leftOut ? window.AssistantShell.lookingAt() : null; }
+function pageContext() {
+  const shell = window.AssistantShell;
+  if (!shell.indexed) return null;
+  return { ...shell.lookingAt(), picks: state.picks.map(({ heading, part }) => ({ heading, part })) };
+}
 
 export function ask(text: string) {
   const q = text.trim(), pasted = state.shot;
@@ -210,14 +218,20 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
 
 // ---- the input's extras ----
 export function attach(shot: Shot | null) { set({ shot }); }
-export function leaveOut(leftOut: boolean) { set({ leftOut }); }
+export const PICKS = 5;   // the most parts of the page one question carries
+export function addPick(p: Pick) {
+  const same = (x: Pick) => x.heading === p.heading && x.part === p.part;
+  if (state.picks.some(same)) return;
+  set({ picks: [...state.picks, p].slice(-PICKS) });
+}
+export function removePick(p: Pick) { set({ picks: state.picks.filter((x) => x !== p) }); }
 
 // ---- chats ----
 /** Opening a chat: an answer in flight is stopped first (and kept in the
-    chat it belongs to). Each chat starts with the page included. */
+    chat it belongs to). Each chat starts with nothing picked. */
 export function openChat(c: Chat) {
   stop();
-  set({ chat: c, leftOut: false });
+  set({ chat: c, picks: [] });
   save();
 }
 export function newChat() { openChat(blankChat()); }

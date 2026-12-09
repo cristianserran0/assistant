@@ -15,7 +15,7 @@ import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, readNames, here, type Message } from './data';
 import {
-  LIMIT, SHOW_FROM, ask, attach, clearChat, leaveOut, moveChat, newChat, openChat, playSpecimen, rate, read, sendFeedback,
+  LIMIT, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, sendFeedback,
   session, stop, store, titleOf, toggleKeep, useAssistant, type State, type Turn,
 } from './store';
 
@@ -561,47 +561,23 @@ function take(file: File | null | undefined, then: () => void) {
 }
 const carriesImage = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.items || []).some((i) => i.kind === 'file' && /^image\//.test(i.type));
 
-// The page's name as the step line says it (worker/index.js, pageName).
-/* What the assistant reads with the question: the page, and the section in
-   view, kept current as the visitor scrolls -- exactly what is sent.
-   × leaves it out; it stays as a dashed chip that puts it back. */
-function PageChip({ leftOut }: { leftOut: boolean }) {
-  // the page's name, and whether it has one to send: the shell knows the site
-  const pageLabel: string = shell().pageLabel || '';
-  const [name, setName] = useState(pageLabel);
-  const out = useRef<HTMLButtonElement>(null), back = useRef<HTMLButtonElement>(null), moved = useRef(false);
-  useEffect(() => {
-    let frame = 0;
-    const now = () => { frame = 0; const h = shell().lookingAt().heading; setName(pageLabel + (h && h !== 'intro' && h !== pageLabel ? ' · ' + h : '')); };
-    const soon = () => { if (!frame) frame = requestAnimationFrame(now); };
-    const scroller = document.querySelector('.page');
-    window.addEventListener('scroll', soon, { passive: true });
-    window.addEventListener('resize', soon);
-    if (scroller) scroller.addEventListener('scroll', soon, { passive: true });
-    soon();
-    return () => {
-      window.removeEventListener('scroll', soon); window.removeEventListener('resize', soon);
-      if (scroller) scroller.removeEventListener('scroll', soon);
-    };
-  }, []);
-  // keep the keyboard where it was: on the chip that replaced the other
-  useEffect(() => { if (moved.current) { moved.current = false; (leftOut ? back.current : out.current)?.focus(); } }, [leftOut]);
-  const swap = (to: boolean) => { moved.current = true; leaveOut(to); };
+/* The parts of the page the visitor pointed at (the target button), each a
+   chip with its ×: what goes with the question besides the page itself,
+   which always does and has no chip. */
+function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
   return (
-    <p className="assistant-context" hidden={!pageLabel}>
-      <span className="assistant-context-chip" hidden={leftOut}>
-        <Icon name="page" />
-        <span className="assistant-context-label">Sent with your question: </span>
-        <span data-context-name>{name}</span>
-        <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label="Leave this page out" ref={out} onClick={() => swap(true)}>
-          <Icon name="close" />
-        </button>
-      </span>
-      <button type="button" className="assistant-context-chip" data-context-add hidden={!leftOut} ref={back} onClick={() => swap(false)}>
-        <Icon name="add" />
-        <span className="assistant-context-label">Include </span>
-        <span data-context-name>{name}</span>
-      </button>
+    <p className="assistant-context" hidden={!picks.length}>
+      {picks.map((p) => (
+        <span className="assistant-context-chip" key={p.heading + '|' + p.part}>
+          <Icon name="target" />
+          <span className="assistant-context-label">Sent with your question: </span>
+          <span data-context-name>{p.label}</span>
+          <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}
+            onClick={() => { removePick(p); then(); }}>
+            <Icon name="close" />
+          </button>
+        </span>
+      ))}
     </p>
   );
 }
@@ -610,6 +586,8 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   const { turn, shot, chat } = state;
   const [value, setValue] = useState(() => view().draft || '');
   const [dropping, setDropping] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pickButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const draft = useRef(value); draft.current = value;
   const focus = () => input.current?.focus({ preventScroll: true });
@@ -670,7 +648,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   return (
     <form className="assistant-composer" inert={inert} data-busy={busy ? '' : undefined} data-dropping={dropping ? '' : undefined}
       onSubmit={(e) => { e.preventDefault(); if (busy) stop(); else send(); }}>
-      <PageChip leftOut={state.leftOut} />
+      <Picks picks={state.picks} then={focus} />
       {/* A screenshot pasted, picked, or dropped, until it is sent or removed. */}
       <figure className="assistant-attachment" hidden={!shot}>
         <img alt="Pasted screenshot" src={shot ? shot.thumb : undefined} />
@@ -689,6 +667,20 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
         </button>
         <input type="file" accept="image/png, image/jpeg, image/webp" hidden data-attach-file ref={picker}
           onChange={(e) => { take(e.target.files && e.target.files[0], focus); e.target.value = ''; }} />
+        {/* Point at a part of the page, to ask about it (the shell runs the picking). */}
+        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start" aria-label="Pick from the page" aria-pressed={picking}
+          data-pick hidden={!shell().indexed} ref={pickButton}
+          onClick={(e) => {
+            setPicking(!picking);
+            shell().pick((found: State['picks'][number] | null, how?: string) => {
+              if (found) addPick(found);
+              if (how === 'more') return;   // picked with Shift held: the picking goes on
+              setPicking(false);
+              if (found) focus(); else if (how === 'escape') pickButton.current?.focus();
+            }, e.detail === 0);
+          }}>
+          <Icon name="target" twin />
+        </button>
         <p className="assistant-count" id="assistant-count" hidden={!counting} data-over={over ? '' : undefined}>
           {over && <Icon name="danger" twin />}
           {n.toLocaleString('en') + ' / ' + LIMIT.toLocaleString('en')}
