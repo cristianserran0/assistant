@@ -1,17 +1,18 @@
-/* The assistant's panel, as React components (EXPERIMENT "assistant", WEB-24).
+/* The assistant's panel, as React components.
 
-   The same markup and classes as the panel in Layout.astro, so
-   styles/components/assistant.css styles both engines; the markup each
-   part expects is documented there. What is on screen is drawn from the
-   state in store.ts.
+   The same markup and classes as the panel in Layout.astro, which is what
+   shows until this app has loaded, so styles/components/assistant.css
+   styles both; the markup each part expects is documented there. What is
+   on screen is drawn from the state in store.ts.
 
    Not React's: the panel itself (open, close, its size, the reader's
-   place in the page) stays in public/js/assistant.js and is reached
-   through window.AssistantShell; an answer's markdown and its word fade stay
-   in public/js/guide-ai.js and draw into a node handed to them. */
+   place in the page) is public/js/assistant-shell.js, reached through
+   window.AssistantShell; an answer's markdown and its word fade are
+   stream.ts, which draws into a node handed to it. */
 import { flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { icons } from '../data/icons';
+import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, client, plainOf, readNames, here, type Message } from './data';
 import {
   LIMIT, SHOW_FROM, ask, attach, clearChat, indexed, leaveOut, moveChat, newChat, openChat, playSpecimen, rate, read, sendFeedback,
@@ -23,7 +24,7 @@ const phone = window.matchMedia('(max-width: 760px)');
 const PLACEHOLDER = 'Ask about Cristian’s work or CV';
 
 // Carried across pages for the session: where the conversation was
-// scrolled to, and anything half-typed (the same record as assistant.js).
+// scrolled to, and anything half-typed (the same record as src/assistant/).
 const VIEW = 'guide-view';
 function view(): { top?: number; bottom?: boolean; draft?: string } { try { return JSON.parse(read(session, VIEW) || '') || {}; } catch { return {}; } }
 function saveView(patch: object) { store(session, VIEW, JSON.stringify({ ...view(), ...patch })); }
@@ -50,14 +51,13 @@ function Star() {
   );
 }
 
-// ---- text drawn by guide-ai.js into a node of ours ----
+// ---- text drawn by stream.ts into a node of ours ----
 function Markdown({ md }: { md: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (window.GuideAI) window.GuideAI.renderMarkdown(node, md);
-    else node.textContent = md.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*`]|^- /gm, '');
+    renderMarkdown(node, md);
   }, [md]);
   return <div className="assistant-md" ref={ref} />;
 }
@@ -68,7 +68,7 @@ function Inline({ text }: { text: string }) {
     const node = ref.current;
     if (!node) return;
     node.textContent = '';
-    if (window.GuideAI && window.GuideAI.renderInline) window.GuideAI.renderInline(node, text); else node.textContent = text;
+    renderInline(node, text);
   }, [text]);
   return <p ref={ref} />;
 }
@@ -380,9 +380,9 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
 function TurnItem({ turn }: { turn: Turn }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!body.current || turn.shown === null || !window.GuideAI) return;
-    window.GuideAI.renderMarkdown(body.current, turn.shown);
-    window.GuideAI.fadeNewest(body.current, turn.ages);
+    if (!body.current || turn.shown === null) return;
+    renderMarkdown(body.current, turn.shown);
+    fadeNewest(body.current, turn.ages);
   }, [turn.shown, turn.ages]);
   return (
     <li data-from="assistant" className={turn.shown === null ? 'assistant-pending' : undefined}>
@@ -393,7 +393,7 @@ function TurnItem({ turn }: { turn: Turn }) {
 }
 
 // ---- the thread: the blank state, the log, Jump to latest ----
-/* The scroll model (the same as assistant.js). The newest question is
+/* The scroll model (the same as src/assistant/). The newest question is
    pinned to the TOP and the reply grows down into empty space below it,
    so the view never moves while an answer streams.
      asked:   a full panel height of trailing space, then snap the
@@ -469,6 +469,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     const types = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
     types.forEach((t) => L.addEventListener(t, taken, { passive: true }));
     L.addEventListener('scroll', s.updateJumpSoon, { passive: true });
+    shell().opened = s.updateJumpSoon;   // the panel was opened: the jump button may be due
     const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
     window.addEventListener('pagehide', leave);
     return () => {
@@ -519,7 +520,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
         <ul className="assistant-options" data-empty-options>
           {blank.options.map((o) => (
             <li key={o.q}>
-              <button type="button" onClick={() => ask(o.q)}>
+              <button type="button" data-q={o.q} onClick={() => ask(o.q)}>
                 <span>{o.icon === 'sparkle' ? <Star /> : <Icon name={o.icon} />}</span>
                 <strong>{o.title}</strong>
               </button>

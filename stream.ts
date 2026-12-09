@@ -1,0 +1,329 @@
+// @ts-nocheck -- moved as it was from src/assistant/stream.ts (plain JavaScript); typed when it is next changed
+/* The assistant's answers as they arrive: streaming, a steady reveal,
+   always-valid markdown. Three ideas:
+
+   1. Arrival is decoupled from reveal. Chunks land in bursts; words appear
+      one every WORD_MS, whatever the network does. Completion drains at the
+      same pace -- it never snaps the rest in.
+   2. Raw syntax never shows. The revealed prefix is trimmed of a ragged
+      edge (cleanTrailingMarkdown) and rendered as markdown on every tick.
+   3. The caller owns scrolling and messages; this file only reveals.
+
+   Markdown is rendered by building DOM nodes (textContent, createElement),
+   never by assigning HTML, so nothing the model writes can inject markup.
+   Links are allowed only to this site's paths and to http(s). The
+   components (Assistant.tsx) hand it a node to draw into: the same words
+   are drawn again on every tick, which is this file's job, not React's. */
+var WORD_MS = 60;     // one word every 60 ms: a steady reading pace
+var FADE_MS = 280;    // how long a new word takes to fade in (CSS .word)
+
+// ---- 1. reveal ticker + network ----
+export function stream(opts) {
+  var controller = new AbortController();
+  var stopped = false, done = false, failed = false;
+  var buffer = '';
+  var revealed = 0, times = [];          // words on screen, and when each appeared
+  var alive = true, rafId = 0, lastTick = 0, poll = 0;
+
+  // Words with the whitespace before them, so newlines (lists,
+  // paragraphs) survive. A word still arriving isn't revealable yet.
+  function words() { return buffer.match(/\s*\S+/g) || []; }
+  function revealable(w) { return done || /\s$/.test(buffer) ? w.length : Math.max(0, w.length - 1); }
+  function shown() {
+    var w = words(), text = w.slice(0, revealed).join('');
+    // a table row shows whole: the line being written waits until the next one starts
+    if (revealed < w.length || !done) text = holdTableRow(text);
+    return cleanTrailingMarkdown(hideIncompleteLink(text));
+  }
+  function ages(now) {
+    var out = [];
+    for (var i = times.length - 1; i >= 0 && now - times[i] < FADE_MS; i--) out.unshift(now - times[i]);
+    return out;
+  }
+
+  // Started on send, not on first chunk: it idles while there's nothing.
+  function tick(now) {
+    if (!alive) return;                  // a stale frame can't revive a stopped ticker
+    var w = words();
+    if (now - lastTick >= WORD_MS && revealed < revealable(w)) {
+      revealed += 1; lastTick = now; times.push(now);
+      opts.onReveal(shown(), ages(now));
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  function stopTicker() { alive = false; cancelAnimationFrame(rafId); clearInterval(poll); }
+  rafId = requestAnimationFrame(tick);
+
+  // Completion: the network is done AND the reveal has caught up.
+  poll = setInterval(function () {
+    if (!done || failed || stopped) return;
+    if (revealed >= words().length) {
+      stopTicker();
+      if (!buffer.trim()) return fail('empty');
+      opts.onDone(shown(), false);
+    }
+  }, 50);
+
+  function fail(kind) {
+    if (stopped || failed) return;
+    failed = true; stopTicker(); opts.onError(kind);
+  }
+
+  // A written answer (the assistant patterns page): the same reveal, fed in
+  // uneven bursts like the network, so the patterns can be judged
+  // streaming without calling the model.
+  if (opts.text !== undefined) {
+    // As the Worker does: what was read arrives first, then the words.
+    var at = 0, source = opts.text;
+    setTimeout(function () { if (!stopped && opts.onRead) opts.onRead(opts.read || []); }, 700);
+    setTimeout(function feed() {
+      if (stopped || failed) return;
+      if (at >= source.length) { done = true; return; }
+      var n = 1 + Math.floor(Math.random() * 18);
+      buffer += source.slice(at, at + n); at += n;
+      setTimeout(feed, Math.random() < 0.15 ? 300 : 30);
+    }, 1800);
+    return { stop: stopNow };
+  }
+
+  fetch(opts.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(opts.body),
+    signal: controller.signal,
+  }).then(function (res) {
+    if (!res.ok) {
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        fail(j.error || (res.status === 429 ? 'rate' : 'model'));
+      });
+    }
+    // what the Worker read for this answer (worker/index.js, x-assistant-read)
+    if (opts.onRead) {
+      // (not named read: that is the reading loop below, and a var of
+      // the same name would replace it -- every answer failed that way)
+      var pages = [];
+      try { pages = JSON.parse(decodeURIComponent(res.headers.get('x-assistant-read') || '%5B%5D')); } catch (e) {}
+      if (!stopped) opts.onRead(Array.isArray(pages) ? pages : []);
+    }
+    // SSE with a persistent line buffer: chunks split mid-line, and a
+    // naive split per chunk would silently drop text.
+    var reader = res.body.getReader(), decoder = new TextDecoder(), pending = '';
+    function read() {
+      return reader.read().then(function (r) {
+        if (stopped) return;
+        if (r.done) { done = true; return; }
+        pending += decoder.decode(r.value, { stream: true });
+        var lines = pending.split('\n');
+        pending = lines.pop();           // keep the partial line for next time
+        lines.forEach(function (line) {
+          var s = line.trim();
+          if (s.indexOf('data:') !== 0) return;
+          var payload = s.slice(5).trim();
+          if (payload === '[DONE]') return;
+          // The OpenAI-style shape {choices:[{delta:{content}}]} first:
+          // Workers AI's own {response} beside it is sometimes a number
+          // (" 2021" arrives as 2021, its space gone: "Dec2021").
+          try {
+            var j = JSON.parse(payload);
+            var c = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+            buffer += typeof c === 'string' ? c : typeof j.response === 'string' ? j.response : j.response != null ? String(j.response) : '';
+          } catch (e) {}
+        });
+        return read();
+      });
+    }
+    return read();
+  }).catch(function (err) {
+    if (stopped || (err && err.name === 'AbortError')) return;   // stopping is not an error
+    fail('network');
+  });
+
+  // Stop, in this order: guard late handlers, cancel the fetch, freeze
+  // the reveal, leave a clean, valid partial.
+  function stopNow() {
+    if (stopped || failed) return;
+    stopped = true;
+    controller.abort();
+    stopTicker();
+    opts.onDone(shown(), true);
+  }
+  return { stop: stopNow };
+}
+
+// ---- 2. never show raw syntax ----
+// Copied as-is from the brief.
+export function cleanTrailingMarkdown(text) {
+  var lines = text.replace(/\s+$/, '').split('\n');
+  while (lines.length) {
+    var last = lines[lines.length - 1].trim();
+    if (last === '' || /^#{1,6}$/.test(last) || /^([-*_])\1{0,2}$/.test(last) ||
+        /^[-*•]$/.test(last) || /^\d+[.)]$/.test(last) || /^#{1,6}\s*$/.test(last)) {
+      lines.pop();
+    } else break;
+  }
+  var out = lines.join('\n');
+  // Inside a code block still being written, marks are code: nothing to close.
+  if ((out.match(/^\s*```/gm) || []).length % 2) return out;
+  // Outside code blocks and quoted code, close what is open.
+  var prose = out.replace(/^\s*```[\s\S]*?^\s*```.*$/gm, '').replace(/`[^`\n]*`/g, '');
+  if ((prose.match(/\*\*/g) || []).length % 2) out += '**';
+  if ((prose.replace(/\*\*/g, '').match(/\*/g) || []).length % 2) out += '*';
+  if ((prose.match(/`/g) || []).length % 2) out += '`';
+  return out;
+}
+// While streaming, the last line is still being written; a table row
+// with half its cells would draw a ragged row, so it waits.
+function holdTableRow(text) {
+  var cut = text.lastIndexOf('\n');
+  return /^\s*\|/.test(text.slice(cut + 1)) ? text.slice(0, cut + 1) : text;
+}
+// Added to the brief's trimmer: a link still arriving ("[the wo" or
+// "[the work](/wo") is held back until it's complete.
+function hideIncompleteLink(text) {
+  return text.replace(/\[[^\]\n]*$/, '').replace(/\[[^\]\n]*\]\([^)\s]*$/, '');
+}
+
+// ---- markdown -> DOM (paragraphs, lists, headings, bold, italic, code, links) ----
+var INLINE = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g;
+// A link the model wrote: kept only if it goes somewhere of Cristian's --
+// a page of this site (not the bare "/", which models use as a
+// placeholder), his LinkedIn, or email. Anything else shows as plain
+// text: a visitor who talks the model into writing a link to some other
+// site (prompt injection) gets words, not a link. So does a link to the
+// page the visitor is already on (the prompt says so too; this holds
+// when the model forgets).
+function here(u) {
+  var trim = function (p) { return p.replace(/[?#].*$/, '').replace(/\/?$/, '/'); };
+  return u.charAt(0) === '/' && trim(u) === trim(location.pathname);
+}
+var OURS = /^(https:\/\/(www\.)?linkedin\.com\/in\/cristianserrano\/?$|https:\/\/(www\.)?cristianserrano\.ar(\/|$)|mailto:cristianserrano@outlook\.com(\?|$)|\/(?!\/))/;
+function safeHref(u) { return u !== '/' && !here(u) && OURS.test(u) ? u : null; }
+export function renderInline(parent, text) {
+  var at = 0, m;
+  INLINE.lastIndex = 0;
+  while ((m = INLINE.exec(text))) {
+    if (m.index > at) parent.appendChild(document.createTextNode(text.slice(at, m.index)));
+    var node;
+    if (m[1] !== undefined) {
+      // go:/path#section -- the assistant taking the visitor somewhere
+      // (assistant-shell.js moves the page): a link of this site, any page,
+      // the one they are on included.
+      var go = /^go:(\/(?!\/)[^\s]*)$/.exec(m[2]);
+      var href = go ? go[1] : safeHref(m[2]);
+      if (href) {
+        node = document.createElement('a'); node.href = href; node.textContent = m[1];
+        if (go) node.setAttribute('data-go', '');
+      } else node = document.createTextNode(m[1]);
+    } else if (m[3] !== undefined) {   // ***both***
+      node = document.createElement('strong'); var em = document.createElement('em'); em.textContent = m[3]; node.appendChild(em);
+    } else if (m[4] !== undefined) { node = document.createElement('strong'); node.textContent = m[4]; }
+    else if (m[5] !== undefined) { node = document.createElement('em'); node.textContent = m[5]; }
+    else { node = document.createElement('code'); node.textContent = m[6]; }
+    parent.appendChild(node);
+    at = INLINE.lastIndex;
+  }
+  if (at < text.length) parent.appendChild(document.createTextNode(text.slice(at)));
+}
+// Line by line, into blocks: paragraphs, headings, lists, quotes, code
+// blocks, tables and rules (their spacing is one rhythm, in
+// assistant.css). Runs of "- " or "1. " lines become a list even straight
+// after a sentence with no blank line (models write it that way); other
+// lines gather into paragraphs, and a blank line ends one. Headings are
+// h3 (# and ##) and h4 (### and smaller): the panel's own title is the h2.
+var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\w+#.-]*)\s*$/,
+    RULE = /^\s*([-*_])(\s*\1){2,}\s*$/, QUOTE = /^\s*>\s?(.*)$/, HEADING = /^\s*(#{1,6})\s+(.*)$/,
+    ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+function make(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
+export function renderMarkdown(target, md) {
+  target.textContent = '';
+  var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
+  function end() { p = null; list = null; quote = null; qp = null; table = null; }
+  md.split('\n').forEach(function (line) {
+    // inside a code block, every line is code until the closing fence
+    if (code) {
+      if (/^\s*```\s*$/.test(line)) code = null;
+      else code.textContent += (code.textContent ? '\n' : '') + line;
+      return;
+    }
+    var fence = line.match(FENCE);
+    if (fence) {
+      end();
+      var box = make('div', 'assistant-code');
+      if (fence[1]) box.appendChild(make('span')).textContent = fence[1];
+      var pre = make('pre');                 // it wraps (base.css): nothing scrolls sideways
+      code = pre.appendChild(make('code'));
+      box.appendChild(pre);
+      target.appendChild(box);
+      return;
+    }
+    if (!line.trim()) { end(); return; }
+    if (RULE.test(line)) { end(); target.appendChild(make('hr')); return; }
+    var h = line.match(HEADING);
+    if (h) { end(); var head = make(h[1].length <= 2 ? 'h3' : 'h4'); renderInline(head, h[2]); target.appendChild(head); return; }
+    var q = line.match(QUOTE);
+    if (q) {
+      if (!quote) { end(); quote = target.appendChild(make('blockquote')); }
+      if (!q[1].trim()) { qp = null; return; }
+      if (qp) qp.appendChild(make('br')); else qp = quote.appendChild(make('p'));
+      renderInline(qp, q[1]);
+      return;
+    }
+    if (ROW.test(line)) {
+      if (DIVIDER.test(line)) return;      // the line under the header row
+      if (!table) {
+        end();
+        var scroll = make('div', 'assistant-table');
+        scroll.tabIndex = 0;
+        table = scroll.appendChild(make('table'));
+        target.appendChild(scroll);
+        var row = table.appendChild(make('thead')).appendChild(make('tr'));
+        cells(line).forEach(function (c) { renderInline(row.appendChild(make('th')), c); });
+        table.appendChild(make('tbody'));
+        return;
+      }
+      var tr = table.tBodies[0].appendChild(make('tr'));
+      cells(line).forEach(function (c) { renderInline(tr.appendChild(make('td')), c); });
+      return;
+    }
+    var ordered = NUMBER.test(line);
+    if (ordered || BULLET.test(line)) {
+      if (!list || listOrdered !== ordered) {
+        end();
+        list = target.appendChild(make(ordered ? 'ol' : 'ul')); listOrdered = ordered;
+      }
+      p = null;
+      renderInline(list.appendChild(make('li')), line.replace(ordered ? NUMBER : BULLET, ''));
+      return;
+    }
+    list = null; quote = null; table = null;
+    if (p) p.appendChild(make('br'));
+    else p = target.appendChild(make('p'));
+    renderInline(p, line);
+  });
+}
+
+// The newest words fade in. Every tick re-renders the whole prefix, so
+// each fading word gets a negative animation-delay for its age: its fade
+// carries on from where it was instead of restarting. (Set through the
+// CSSOM, which the CSP allows.)
+export function fadeNewest(root, ageList) {
+  var k = ageList.length;
+  if (!k) return;
+  var nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (var i = nodes.length - 1; i >= 0 && k > 0; i--) {
+    var parts = nodes[i].nodeValue.split(/(\s+)/), frag = [];
+    for (var j = parts.length - 1; j >= 0; j--) {
+      if (k > 0 && /\S/.test(parts[j])) {
+        var s = document.createElement('span');
+        s.className = 'word'; s.textContent = parts[j];
+        s.style.animationDelay = (-ageList[--k]) + 'ms';
+        frag.unshift(s);
+      } else frag.unshift(document.createTextNode(parts[j]));
+    }
+    var parent = nodes[i].parentNode;
+    frag.forEach(function (n) { parent.insertBefore(n, nodes[i]); });
+    parent.removeChild(nodes[i]);
+  }
+}

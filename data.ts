@@ -1,11 +1,10 @@
-/* The assistant, as a React app (EXPERIMENT "assistant", WEB-24).
+/* What the assistant knows without the AI. The room the visitor is in and
+   the featured case studies (the #guide-data block Layout.astro writes),
+   the topics offered before the first question, and the written answers it
+   falls back on when the AI cannot answer. */
 
-   This file: what the assistant knows without the AI. The room the visitor
-   is in and the featured case studies (the #guide-data block Layout.astro
-   writes), the topics offered before the first question, and the written
-   answers it falls back on when the AI cannot answer. The same facts and
-   words as public/js/assistant.js, which runs the assistant while the
-   experiment is off: change both together until one of them goes. */
+import { starters, Q_SPECIAL, Q_ROLE, Q_AI, Q_SYSTEMS, Q_LED, type Option } from './starters';
+export type { Option };
 
 export interface Piece { slug: string; title: string; client: string; years: string; label: string; role: string; category: string; href: string; thumb?: string }
 export interface Room { kind: string; title?: string; label?: string; facts?: { role: string; time?: string; platforms: string } }
@@ -46,30 +45,15 @@ export function listed(words: string[]) {
 export const client = (p: Piece) => p.client.replace(/^Globant \+ /, '');
 
 // ---- the topics offered before the first question ----
-const Q_SPECIAL = 'What’s special about this one?';
-const Q_ROLE = 'What was his role?';
+// (the questions themselves are in starters.ts, which the page draws from too)
 const Q_NOW = 'What is Cristian doing now?';
-const Q_AI = 'What has Cristian designed with AI?';
-const Q_SYSTEMS = 'Where has Cristian built design systems?';
-const Q_LED = 'Where has Cristian led design teams?';
 const STARTERS = [Q_AI, Q_SYSTEMS, Q_LED];
 // (this site has a design system too, but it is no client's)
 const systems = byCategory(/design system/i).filter((p) => p.slug !== 'this-site');
 const led = byCategory(/leadership|operations/i);
 
-export interface Option { q: string; title: string; icon: string }
 export function blankState(): { title: string; options: Option[] } {
-  if (room.kind === 'piece') {
-    return { title: 'Curious about ' + room.title + '?', options: [
-      { q: Q_SPECIAL, title: 'Why it matters', icon: 'sparkle' },
-      { q: Q_ROLE, title: 'His role', icon: 'about' },
-    ] };
-  }
-  return { title: 'What would you like to know?', options: [
-    { q: Q_AI, title: 'AI products', icon: 'sparkle' },
-    { q: Q_SYSTEMS, title: 'Design systems', icon: 'layers' },
-    { q: Q_LED, title: 'Leading teams', icon: 'people' },
-  ] };
+  return starters(room.kind === 'piece' ? room.title : undefined);
 }
 
 // ---- written answers, in priority order (markdown, like the AI's) ----

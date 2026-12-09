@@ -1,23 +1,22 @@
-/* The assistant's state, in one place (EXPERIMENT "assistant", WEB-24).
+/* The assistant's state, in one place.
 
    The chats, the open one, the answer being written, the screenshot
    waiting to be sent, and whether the page goes with the question. The
    components (Assistant.tsx) draw what is here and call the actions below;
    nothing else changes it.
 
-   Chats are kept where public/js/assistant.js keeps them -- every chat of
-   the visit in sessionStorage ("agent-chats"), the kept ones also in
-   localStorage ("agent-kept"), the open one's id in "agent-current" -- so
-   switching engines keeps every conversation.
+   Every chat of the visit is kept in sessionStorage ("agent-chats"), the
+   kept ones also in localStorage ("agent-kept"), the open one's id in
+   "agent-current". (The keys still say "agent": renaming them would drop
+   visitors' chats.)
 
-   The stream itself (pacing, the word fade, the markdown) is still
-   public/js/guide-ai.js, through window.GuideAI. */
+   The stream itself (pacing, the word fade, the markdown) is stream.ts. */
 import { useSyncExternalStore } from 'react';
 import { answer, offline, readNames, specimens, type Message, type Specimen } from './data';
+import { stream } from './stream';
 
 declare global {
   interface Window {
-    GuideAI?: any;
     AssistantShell: any;
     Visits?: { on: boolean };
   }
@@ -123,10 +122,6 @@ export function ask(text: string) {
   if (pasted) asked.image = pasted.thumb;
   sayTo(chatId, asked);
   set({ shot: null, asked: state.asked + 1 });
-  if (!window.GuideAI) {     // the stream's script did not load: answer from what is written here
-    setTimeout(() => { sayTo(chatId, { ...answer(q), from: 'assistant', rateable: true }); set({ settled: state.settled + 1 }); }, 350);
-    return true;
-  }
   if (pasted) { readShot(chatId, asked, pasted, q); return true; }
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
@@ -137,7 +132,7 @@ export function ask(text: string) {
 /** A written answer, streamed as the AI's, in a chat of its own, never
     stored (the buttons on /assistant-patterns/). Nothing goes to the Worker. */
 export function playSpecimen(s: Specimen) {
-  if (!window.GuideAI || state.turn) return;
+  if (state.turn) return;
   openChat(blankChat(true));
   sayTo(state.chat.id, { from: 'user', text: [s.question] });
   set({ asked: state.asked + 1 });
@@ -155,7 +150,7 @@ function streamAnswer(q: string, written?: Specimen) {
   const turn = (patch: Partial<Turn>) => { if (state.turn) set({ turn: { ...state.turn, ...patch } }); };
   const end = () => { stopTurn = null; set({ turn: null }); };
   set({ turn: { step: 'Thinking', working: true, shown: null, ages: [] } });
-  stopTurn = window.GuideAI.stream({
+  stopTurn = stream({
     url: '/api/ask',
     text: written ? written.answer : undefined,
     read: written ? written.read : undefined,
