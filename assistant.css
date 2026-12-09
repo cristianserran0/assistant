@@ -198,8 +198,7 @@
   .assistant-log .assistant-pending .assistant-step { margin-bottom: 0; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
-  .assistant-links,
-  .assistant-suggestions {
+  .assistant-links {
     list-style-type: none;
     margin: var(--space-2) 0 0;
     display: flex;
@@ -207,23 +206,45 @@
     gap: var(--space-2);
   }
 
-  /* Not .buttons: a suggestion is a whole question, and wraps. Same
-     edge and same states as an outlined button. */
+  /* ---- suggested prompts: questions the visitor can ask next ----
+     <ul class="assistant-suggestions"> <li><button type="button"> <svg class="icon"> <span>question</span> </button></li> … </ul>
+     A list of rows, not buttons: a turning arrow, then the question,
+     with a hairline between rows. The whole row is the target, and it
+     takes a ghost button's hover and pressed tints. It reaches a little
+     past the text on both sides so its text stays on the message's edge. */
+  .assistant-suggestions {
+    list-style-type: none;
+    margin: var(--space-2) calc(var(--space-2) * -1) 0;
+    padding: 0;
+  }
+  .assistant-suggestions li + li { border-top: var(--border-hairline) solid var(--border-subtle); }
   .assistant-suggestions button {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-3) var(--space-2);
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-primary);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
-    color: var(--text-primary);
-    background: none;
-    border: var(--border-hairline) solid var(--border-default);
-    border-radius: var(--radius-md);
-    padding: var(--space-1) var(--space-3);
+    text-align: start;
     cursor: pointer;
-    text-align: left;
+    transition: background-color var(--duration-interaction) var(--ease-standard);
+  }
+  .assistant-suggestions .icon {
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    margin-top: var(--space-1);
+    color: var(--text-tertiary);
   }
   @media (hover: hover) {
-    .assistant-suggestions button:hover { background-image: linear-gradient(var(--state-hovered), var(--state-hovered)); }
+    .assistant-suggestions button:hover { background-color: var(--state-hovered-tint); }
   }
-  .assistant-suggestions button:active { background-image: linear-gradient(var(--state-pressed), var(--state-pressed)); }
+  .assistant-suggestions button:active { background-color: var(--state-pressed-tint); }
 
   /* ---- where you are: above the composer, rewritten per page ---- */
   /* ---- composer ---- */

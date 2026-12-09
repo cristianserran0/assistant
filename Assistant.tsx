@@ -366,7 +366,7 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
       {m.links && <ul className="assistant-links">{m.links.map((l) => <li key={l[1]}><a href={l[1]}>{l[0]}</a></li>)}</ul>}
       {m.suggestions && m.suggestions.length > 0 && (
         <ul className="assistant-suggestions">
-          {m.suggestions.map((q) => <li key={q}><button type="button" onClick={() => ask(q)}>{q}</button></li>)}
+          {m.suggestions.map((q) => <li key={q}><button type="button" onClick={() => ask(q)}><Icon name="arrow-follow" /><span>{q}</span></button></li>)}
         </ul>
       )}
       {/* what the assistant did, after what it said: a link to go again */}

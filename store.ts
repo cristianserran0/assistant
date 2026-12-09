@@ -177,7 +177,7 @@ function streamAnswer(q: string, written?: Specimen) {
       // now (never again when the chat is drawn later).
       const go = /\[([^\]]+)\]\(go:(\/(?!\/)[^)\s]*)\)/.exec(finalText);
       const went = go ? { name: go[1], href: go[2] } : null;
-      if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went });
+      if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went, suggestions: written && written.suggestions });
       set({ settled: state.settled + 1 });
       if (went) window.AssistantShell.goTo(went.href);
     },

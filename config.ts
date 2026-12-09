@@ -17,7 +17,7 @@ export interface Card { href: string; title: string; sub?: string; thumb?: strin
 /** An answer written by hand (markdown, like the AI's). */
 export interface Written { read?: string; md: string; see?: string[] | null; cards?: boolean; suggestions?: string[] }
 /** A written answer played as the AI's, for testing. */
-export interface Specimen { question: string; answer: string; read?: unknown }
+export interface Specimen { question: string; answer: string; read?: unknown; suggestions?: string[] }
 
 export interface Config {
   /** Where the questions, the screenshots, and the ratings go. */
