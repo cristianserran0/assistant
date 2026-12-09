@@ -208,8 +208,8 @@
 
   /* ---- suggested prompts: questions the visitor can ask next ----
      <ul class="assistant-suggestions"> <li><button type="button"> <svg class="icon"> <span>question</span> </button></li> … </ul>
-     A list of rows, not buttons: a turning arrow, then the question,
-     with a hairline between rows. The whole row is the target, and it
+     A list of rows, not buttons: a turning arrow, then the question.
+     No lines between rows. The whole row is the target, and it
      takes a ghost button's hover and pressed tints. It reaches a little
      past the text on both sides so its text stays on the message's edge. */
   .assistant-suggestions {
@@ -217,7 +217,6 @@
     margin: var(--space-2) calc(var(--space-2) * -1) 0;
     padding: 0;
   }
-  .assistant-suggestions li + li { border-top: var(--border-hairline) solid var(--border-subtle); }
   .assistant-suggestions button {
     display: flex;
     align-items: flex-start;
