@@ -302,9 +302,24 @@
   .assistant-composer div { display: flex; align-items: center; gap: var(--space-2); }
   .assistant-composer [type="submit"] { margin-inline-start: auto; }
   /* Send is not shown until there is something to send: a faded accent
-     button read as lavender. It keeps its place, so the row does not move
-     when it appears. */
-  .assistant-composer [type="submit"]:disabled { visibility: hidden; }
+     button read as lavender. It keeps its place, so the row does not move,
+     and it fades in and out (visibility waits for the fade out to end).
+     The button's own transitions (button.css) are repeated: this one
+     replaces the list. */
+  .assistant-composer [type="submit"] {
+    transition: scale var(--duration-interaction) var(--ease-standard),
+                box-shadow var(--duration-interaction) var(--ease-standard),
+                background-color var(--duration-interaction) var(--ease-standard),
+                color var(--duration-interaction) var(--ease-standard),
+                opacity var(--duration-fast) var(--ease-enter),
+                visibility var(--duration-instant) linear;
+  }
+  .assistant-composer [type="submit"]:disabled {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-exit),
+                visibility var(--duration-instant) linear var(--duration-fast);
+  }
   .assistant-count {
     display: flex;
     align-items: center;
