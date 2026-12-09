@@ -1,7 +1,7 @@
 /* The assistant's panel, as React components.
 
    The same markup and classes as the panel in Layout.astro, which is what
-   shows until this app has loaded, so src/styles/assistant.css
+   shows until this app has loaded, so src/assistant/assistant.css
    styles both; the markup each part expects is documented there. What is
    on screen is drawn from the state in store.ts.
 
