@@ -301,6 +301,10 @@
      length (near the limit), then Send at the end */
   .assistant-composer div { display: flex; align-items: center; gap: var(--space-2); }
   .assistant-composer [type="submit"] { margin-inline-start: auto; }
+  /* Send is not shown until there is something to send: a faded accent
+     button read as lavender. It keeps its place, so the row does not move
+     when it appears. */
+  .assistant-composer [type="submit"]:disabled { visibility: hidden; }
   .assistant-count {
     display: flex;
     align-items: center;
