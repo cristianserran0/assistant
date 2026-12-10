@@ -338,6 +338,11 @@ function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void
   );
 }
 
+// A piece of context's icon says what it is: selected text, an earlier
+// answer, a control, or (the target) a part of the page.
+const CONTEXT_ICON: Record<string, string> = { selection: 'text-ask', answer: 'answer', control: 'control' };
+const contextIcon = (kind?: string) => (kind && CONTEXT_ICON[kind]) || 'target';
+
 // ---- what the assistant did or is doing: one line, its icon by the action ----
 // Said in general ("Reading the website"), never page by page. While it
 // works, a light passes across the icon and the words (assistant.css).
@@ -380,7 +385,7 @@ function MessageItem({ m, onRated, fresh = false }: { m: Message; onRated: (r: R
         <p className="assistant-context">
           {m.context.map((c, i) => (
             <span className="assistant-context-chip" key={i} data-quote="" data-sent="">
-              {c.quote ? <Icon name="text-ask" /> : <Icon name="target" />}
+              <Icon name={contextIcon(c.kind || (c.quote ? 'selection' : undefined))} />
               <span className="assistant-context-label">Sent with this question: </span>
               <span data-context-name>{c.label}</span>
             </span>
@@ -600,7 +605,7 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
     <p className="assistant-context" hidden={!picks.length}>
       {picks.map((p) => (
         <span className="assistant-context-chip" key={p.heading + '|' + p.part + '|' + (p.quote || '')} data-quote={p.quote ? '' : undefined}>
-          {p.kind === 'selection' ? <Icon name="text-ask" /> : <Icon name="target" />}
+          <Icon name={contextIcon(p.kind)} />
           <span className="assistant-context-label">Sent with your question: </span>
           <span data-context-name>{p.label}</span>
           <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}

@@ -142,7 +142,7 @@ export function ask(text: string) {
   // clean. The context is taken now, since a screenshot is read first and
   // its question asked after.
   const page = pageContext();
-  if (state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: p.kind === 'selection' }));
+  if (state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, kind: p.kind }));
   sayTo(chatId, asked);
   set({ shot: null, picks: [], asked: state.asked + 1 });
   if (pasted) { readShot(chatId, asked, pasted, q, page); return true; }
