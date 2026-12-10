@@ -363,7 +363,10 @@ function drawBlock(target, md, use, icon) {
       return;
     }
     if (ROW.test(line)) {
-      if (DIVIDER.test(line)) return;      // the line under the header row
+      if (DIVIDER.test(line)) {            // the line under the header row; it may say how a column lines up (---: or :---)
+        if (table) table.setAttribute('data-said', cells(line).map(function (c) { return /^:-+:$/.test(c) ? '' : /:$/.test(c) ? 'e' : /^:/.test(c) ? 's' : ''; }).join(','));
+        return;
+      }
       if (!table) {
         end();
         // the system's data table in its frame (data-table.css), placed by .assistant-table
@@ -415,17 +418,24 @@ function drawBlock(target, md, use, icon) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
-  // a column of nothing but numbers lines up on the right (data-number); a column of sentences keeps a reading width (data-long)
+  // what each column is, from all its cells (see "what a cell is")
   [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
-    var rows = [].slice.call(t.tBodies[0].rows);
+    var rows = [].slice.call(t.tBodies[0].rows), said = (t.getAttribute('data-said') || '').split(',');
     [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
+      var tds = rows.map(function (tr) { return tr.cells[i]; }).filter(Boolean);
       // a column holding a sentence (40 characters or more in any cell) keeps a reading width (data-long),
       // so in a table that scrolls it is not squeezed into a tall, narrow strip
-      if (rows.some(function (tr) { return tr.cells[i] && tr.cells[i].textContent.trim().length >= 40; })) rows.forEach(function (tr) { if (tr.cells[i]) tr.cells[i].setAttribute('data-long', ''); });
-      var values = rows.map(function (tr) { var td = tr.cells[i]; return td && td.firstElementChild && td.firstElementChild.hasAttribute('data-mark') ? '' : valueOf(td); });
-      if (!values.some(function (v) { return typeof v === 'number'; }) || !values.every(function (v) { return v === null || typeof v === 'number'; })) return;
+      if (tds.some(function (td) { return td.textContent.trim().length >= 40; })) tds.forEach(function (td) { td.setAttribute('data-long', ''); });
+      var full = tds.map(function (td) { return td.firstElementChild; }).filter(function (b) { return b && !b.hasAttribute('data-empty'); });
+      var marks = full.filter(function (b) { return b.hasAttribute('data-mark'); }).length;
+      if (marks) {
+        // a column of yes and no: whatever else is written in it is in between
+        if (marks * 2 >= full.length) full.forEach(function (b) { if (!b.hasAttribute('data-mark')) between(b, icon); });
+        return;
+      }
+      if (said[i] === 's' || !amounts(full.map(function (b) { return b.textContent.trim(); }), th.textContent.trim(), said[i] === 'e')) return;
       th.setAttribute('data-number', '');
-      rows.forEach(function (tr) { tr.cells[i].setAttribute('data-number', ''); });
+      tds.forEach(function (td) { td.setAttribute('data-number', ''); });
     });
   });
   tables.forEach(function (frame) { useTable(frame, icon); });
@@ -465,30 +475,72 @@ function watchTable(frame, table) {
 // A finished table is used like any table: a header sorts by its column
 // (ascending, descending, then the order it was written in). Numbers
 // sort as numbers. The pin lets go of the first column or holds it.
-// WHAT A CELL IS. Text, as written. A number: digits with an optional
-// sign, currency before or after, a percent sign or a short unit ("1,299 €",
-// "13.5 h", "98%"); a column of numbers lines up on the right and sorts by
-// value. A mark: a cell that is only a tick or a cross is drawn as the
-// icon and read out as Yes or No; it sorts No before Yes. Nothing: a cell
-// that is empty or only a dash, quieter, and last however the column is
-// sorted.
-var NUM = /^[-+]?\s?[$€£]?\s?\d[\d.,]*\s*(%|€|\$|£|[a-zA-Zµ″"]{1,4})?$/, YES = /^[✓✔✅☑]\uFE0F?$/, NO = /^[✗✘❌✕×]\uFE0F?$/, NONE = /^[-–—]?$/;
+// WHAT A CELL IS, AND WHAT A COLUMN IS. Told from the text alone.
+// - Text, as written.
+// - A mark: a cell that is a tick or a cross is drawn as the icon and read
+//   out as Yes or No; "~" is in between. Words may follow the sign
+//   ("✓ from 2026"). In a column that is mostly marks, a cell of words
+//   alone ("Only in EU") is in between too. It sorts no, in between, yes.
+// - Nothing: empty or only a dash; quieter, and last however the column
+//   is sorted.
+// - AN AMOUNT OR A NAME. A number can say how much (a price, a weight, a
+//   count), to be compared: its column lines up on the right and sorts by
+//   value. Or it can only name something (a year, a postcode, a version):
+//   that is text, on the left. A column is amounts when every cell in it
+//   is a number and:
+//     the writer said so, with "---:" under its header (":---" says text); or
+//     its cells share one unit, currency, or percent sign ("1,299 €",
+//     "13.5 h", "98%"); cells in different units ("512 GB", "1 TB") cannot
+//     be compared as written, and stay text; or
+//     they are bare numbers and nothing says they are names: not all years
+//     (1900 to 2099), none starting with a zero, and the header is not a
+//     name's (Year, Code, ID, Version…). A header that asks how much
+//     (Price, Count, Score…) settles it the other way.
+var PARTS = /^[-+]?\s?([$€£])?\s?(\d[\d.,]*)\s*(%|€|\$|£|[a-zA-Zµ″"]{1,4})?$/,
+    SIGN = /^(?:([✓✔✅☑])|([✗✘❌✕])|(~|◐))\uFE0F?(?:\s+(\S.*))?$/, NONE = /^[-–—]?$/,
+    HOW_MUCH = /\b(price|cost|amount|total|sum|count|qty|quantity|score|rating|weight|size|length|height|width|depth|speed|rate|share|visits|views)\b/i,
+    A_NAME = /\b(year|released|launched|founded|since|date|id|code|zip|postcode|postal|version|phone|ref|sku|isbn)\b|#|\bno\.?$/i,
+    SAID = { yes: 'Yes', partly: 'Partly', no: 'No' };
+function sign(box, mark, icon) {
+  box.setAttribute('data-mark', mark);
+  var s = make('span'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', SAID[mark]);
+  s.appendChild(icon(mark === 'yes' ? 'check' : mark === 'no' ? 'close' : 'partly'));
+  box.insertBefore(s, box.firstChild);
+}
 function cell(box, text, icon) {
-  var mark = YES.test(text) ? 'yes' : NO.test(text) ? 'no' : '';
-  if (mark) {
-    box.setAttribute('data-mark', mark); box.setAttribute('role', 'img'); box.setAttribute('aria-label', mark === 'yes' ? 'Yes' : 'No');
-    box.appendChild(icon(mark === 'yes' ? 'check' : 'close'));
+  var m = text.match(SIGN);
+  if (m) {
+    if (m[4]) renderInline(box.appendChild(make('span')), m[4]);
+    sign(box, m[1] ? 'yes' : m[2] ? 'no' : 'partly', icon);
     return;
   }
   if (NONE.test(text)) box.setAttribute('data-empty', '');
   renderInline(box, text);
 }
-// A cell's value for sorting and for telling a column of numbers: a number, text, or null for nothing.
+// Words in a column of marks: in between, with the words kept.
+function between(box, icon) {
+  var note = make('span');
+  while (box.firstChild) note.appendChild(box.firstChild);
+  box.appendChild(note);
+  sign(box, 'partly', icon);
+}
+function amounts(texts, head, said) {
+  var parts = texts.map(function (t) { return t.match(PARTS); }), units = {};
+  if (!texts.length || parts.some(function (m) { return !m; })) return false;
+  if (said) return true;
+  parts.forEach(function (m) { units[(m[1] || m[3] || '').toLowerCase()] = 1; });
+  units = Object.keys(units);
+  if (units.length > 1) return false;
+  if (units[0] || HOW_MUCH.test(head)) return true;
+  if (A_NAME.test(head)) return false;
+  return !texts.every(function (t) { return /^(19|20)\d\d$/.test(t); }) && !texts.some(function (t) { return /^0\d/.test(t); });
+}
+// A cell's value for sorting: an amount, a mark's place, text, or null for nothing.
 function valueOf(td) {
   var box = td && td.firstElementChild, mark = box && box.getAttribute('data-mark'), text = td ? td.textContent.trim() : '';
-  if (mark) return mark === 'yes' ? 1 : 0;
+  if (mark) return mark === 'yes' ? 1 : mark === 'no' ? 0 : 0.5;
   if (!td || (box && box.hasAttribute('data-empty'))) return null;
-  return NUM.test(text) ? parseFloat(text.replace(/[^\d.-]/g, '')) : text;
+  return td.hasAttribute('data-number') ? parseFloat(text.replace(/[^\d.-]/g, '')) : text;
 }
 function useTable(frame, icon) {
   var table = frame.querySelector('table'), body = table.tBodies[0],
