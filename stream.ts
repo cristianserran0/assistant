@@ -268,12 +268,65 @@ var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\
     ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 function make(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
 function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
-// (with: { use, icon } -- use: the answer is finished, so its tables can
-// be sorted and filtered; while it streams they show the same controls,
-// not yet available. icon(name): one of the site's icons, as a node.)
+// WHAT IS DRAWN IS KEPT. An answer is a run of blocks, set apart by empty
+// lines (a paragraph, a list, a table, a code block). A streaming answer
+// is drawn again every tick, and only what changed is: a block whose
+// text is the same as last time keeps its nodes, untouched, so whatever
+// the reader did to it stays (a table sorted, scrolled, or unpinned; text
+// selected), and a block still being written is the only one redrawn.
+// A BLOCK IS FINISHED once another follows it, or the answer has ended
+// (use): from then its tables can be sorted and pinned; until then they
+// show the same controls, not yet available.
+// When the answer ends, its message is drawn in a new node: the blocks
+// just streamed move across to it instead of being drawn once more.
+// (with: { use, icon } -- use: the answer has ended. icon(name): one of
+// the site's icons, as a node.)
+var drawn = new WeakMap();   // per node drawn into: its blocks { src, done, nodes }
+var streamed = null;         // the answer last drawn while streaming: { target, blocks }
+function blocksOf(md) {
+  var out = [], lines = [], code = false;
+  md.split('\n').forEach(function (line) {
+    var bare = line.charAt(0) === GHOST ? line.slice(1) : line;
+    if (code) { lines.push(line); if (/^\s*```\s*$/.test(bare)) code = false; return; }
+    if (FENCE.test(bare)) code = true;
+    if (!bare.trim()) { if (lines.length) out.push(lines.join('\n')); lines = []; return; }
+    lines.push(line);
+  });
+  if (lines.length) out.push(lines.join('\n'));
+  return out;
+}
+function finish(block, icon) {
+  block.done = true;
+  block.nodes.forEach(function (node) {
+    if (node.nodeType !== 1) return;
+    [].forEach.call(node.querySelectorAll('.data-table-frame'), function (frame) {
+      [].forEach.call(frame.querySelectorAll('th button'), function (b) { b.disabled = false; });
+      useTable(frame, icon);
+    });
+  });
+}
 export function renderMarkdown(target, md, opts) {
   var use = !!(opts && opts.use), icon = (opts && opts.icon) || function () { return make('span'); };
-  target.textContent = '';
+  var before = drawn.get(target);
+  if (!before && use && streamed && streamed.target !== target && !streamed.target.isConnected) { before = streamed.blocks; streamed = null; }
+  before = before || [];
+  var list = blocksOf(md), blocks = list.map(function (src, i) {
+    var done = use || i < list.length - 1, old = before[i];
+    if (old && old.src === src) { before[i] = null; if (done && !old.done) finish(old, icon); return old; }
+    var box = make('div');
+    drawBlock(box, src, done, icon);
+    return { src: src, done: done, nodes: [].slice.call(box.childNodes) };
+  });
+  before.forEach(function (old) { if (old) old.nodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); });
+  var at = target.firstChild;
+  blocks.forEach(function (block) {
+    block.nodes.forEach(function (n) { if (n === at) at = at.nextSibling; else target.insertBefore(n, at); });
+  });
+  while (at) { var next = at.nextSibling; target.removeChild(at); at = next; }
+  drawn.set(target, blocks);
+  if (!use) streamed = { target: target, blocks: blocks };
+}
+function drawBlock(target, md, use, icon) {
   var tables = [];
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
@@ -382,8 +435,8 @@ export function renderMarkdown(target, md, opts) {
 // (data-table.css): whether it scrolls, whether columns are cut at either
 // edge, and whether the first column is held in place (while it scrolls
 // and its pin is on). Measured when it is
-// drawn, when its size changes, and as it scrolls. A streaming answer
-// draws its table again every tick: one observer for all of them, which
+// drawn, when its size changes, and as it scrolls. A table still being
+// written is drawn again every tick: one observer for all of them, which
 // lets go of a table once it has left the page.
 function flag(node, name, on) { if (on) node.setAttribute(name, ''); else node.removeAttribute(name); }
 function measureTable(frame) {
@@ -470,9 +523,10 @@ function useTable(frame, icon) {
   });
 }
 
-// The newest words fade in. Every tick re-renders the whole prefix, so
-// each fading word gets a negative animation-delay for its age: its fade
-// carries on from where it was instead of restarting. (Set through the
+// The newest words fade in. Every tick draws the block being written
+// again, so each fading word gets a negative animation-delay for its age:
+// its fade carries on from where it was instead of restarting. (A block
+// that was kept still has its words as they were: counted, left alone.) (Set through the
 // CSSOM, which the CSP allows.)
 var seen = new WeakMap();   // per answer being written: when each of its words first showed
 export function fadeNewest(root, ageList) {
@@ -491,6 +545,7 @@ export function fadeNewest(root, ageList) {
   }
   var at = 0;
   nodes.forEach(function (node) {
+    if (node.parentElement && node.parentElement.className === 'word') { if (at >= times.length) times.push(now); at++; return; }
     var parts = node.nodeValue.split(/(\s+)/), frag = [], fresh = false;
     parts.forEach(function (part) {
       if (!/\S/.test(part)) { frag.push(document.createTextNode(part)); return; }
