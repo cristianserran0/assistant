@@ -50,11 +50,19 @@ export function stream(opts) {
     // arrived but are not shown yet go in unseen (GHOST), so the columns
     // take their final widths from the first row and do not move as the
     // rest appear.
-    if (text.length < raw.length && ROW.test(lastLine(text))) {
-      var rest = buffer.slice(text.length).split('\n'), ghosts = [];
-      for (var i = 0; i < rest.length && ROW.test(rest[i]) && (i < rest.length - 1 || done); i++) ghosts.push(GHOST + rest[i]);
+    // What has arrived also says whether the table is over: a line after it
+    // that is no row, or the end of the answer. Once its last row is shown
+    // (no ghosts left) the table is told so (LAST), and waits for no more.
+    if (ROW.test(lastLine(out))) {
+      var ghosts = [], over = done || !ROW.test(lastLine(text));
+      if (text.length < raw.length && ROW.test(lastLine(text))) {
+        var rest = buffer.slice(text.length).split('\n');
+        for (var i = 0; i < rest.length && ROW.test(rest[i]) && (i < rest.length - 1 || done); i++) ghosts.push(GHOST + rest[i]);
+        over = done || i < rest.length - 1 || (!!rest[i] && !/^\s*\|/.test(rest[i]));
+      }
       out += filling;
       if (ghosts.length) out += '\n' + ghosts.join('\n');
+      else if (over) out += '\n' + LAST;
     }
     return out;
   }
@@ -220,6 +228,8 @@ function lastLine(text) { var l = text.replace(/\s+$/, '').split('\n'); return l
 var GHOST = '\u0000';
 // Marks a table row shown while it is still being written (experiment table-row=fill).
 var PART = '\u0001';
+// A line after a table's rows: no more rows are coming (shown()).
+var LAST = '\u0002';
 function hideIncompleteLink(text) {
   return text.replace(/\[[^\]\n]*$/, '').replace(/\[[^\]\n]*\]\([^)\s]*$/, '');
 }
@@ -345,6 +355,7 @@ function drawBlock(target, md, use, icon) {
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
   md.split('\n').forEach(function (line) {
+    if (line === LAST) { if (table) table.setAttribute('data-last', ''); return; }
     var ghost = line.charAt(0) === GHOST, part = line.charAt(0) === PART;
     if (ghost || part) line = line.slice(1);
     // inside a code block, every line is code until the closing fence
@@ -446,11 +457,12 @@ function drawBlock(target, md, use, icon) {
     renderInline(p, line);
   });
   // A TABLE STILL BEING WRITTEN ends in a row of skeletons, where its next
-  // row will be: there from the moment its header is, and gone once the
-  // table is finished (another block follows it, or the answer has ended).
+  // row will be: there from the moment its header is, and gone once its
+  // last row is shown and what has arrived says no more are coming (LAST),
+  // or the table is finished (another block follows, or the answer ended).
   // This block is drawn again every tick, so each skeleton's pulse is set
   // to the clock (a negative delay): it carries on instead of restarting.
-  if (!use && table && !table.tBodies[0].querySelector('tr[data-filling]')) {
+  if (!use && table && !table.hasAttribute('data-last') && !table.tBodies[0].querySelector('tr[data-filling]')) {
     var body = table.tBodies[0], wait = make('tr'), phase = '-' + Math.round(performance.now()) + 'ms';
     wait.setAttribute('data-skeleton', ''); wait.setAttribute('aria-hidden', 'true');
     [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
