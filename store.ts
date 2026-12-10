@@ -154,7 +154,7 @@ export function playSpecimen(s: Specimen) {
 function streamAnswer(q: string, written?: Specimen) {
   const chatId = state.chat.id;
   const id = written ? null : newId();
-  let readList: { title: string; path: string }[] = [], started = false;
+  let readList: { title: string; path: string }[] = [], started = false, follow: string[] | undefined;
   const turn = (patch: Partial<Turn>) => { if (state.turn) set({ turn: { ...state.turn, ...patch } }); };
   const end = () => { stopTurn = null; set({ turn: null }); };
   set({ turn: { step: 'Thinking', working: true, shown: null, ages: [] } });
@@ -167,6 +167,7 @@ function streamAnswer(q: string, written?: Specimen) {
       readList = list;
       if (!started && list.length) turn({ step: 'Reading ' + readNames(list) });
     },
+    onSuggest(list: string[]) { follow = list; },
     onReveal(shown: string, ages: number[]) {
       started = true;
       turn({ working: false, step: readList.length ? 'Read ' + readNames(readList) : '', shown, ages });
@@ -177,7 +178,7 @@ function streamAnswer(q: string, written?: Specimen) {
       // now (never again when the chat is drawn later).
       const go = /\[([^\]]+)\]\(go:(\/(?!\/)[^)\s]*)\)/.exec(finalText);
       const went = go ? { name: go[1], href: go[2] } : null;
-      if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went, suggestions: written && written.suggestions });
+      if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went, suggestions: written ? written.suggestions : follow });
       set({ settled: state.settled + 1 });
       if (went) window.AssistantShell.goTo(went.href);
     },

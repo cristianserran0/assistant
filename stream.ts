@@ -107,6 +107,12 @@ export function stream(opts) {
       try { pages = JSON.parse(decodeURIComponent(res.headers.get('x-assistant-read') || '%5B%5D')); } catch (e) {}
       if (!stopped) opts.onRead(Array.isArray(pages) ? pages : []);
     }
+    // questions to offer under a written answer (x-assistant-suggestions)
+    if (opts.onSuggest) {
+      var follow = [];
+      try { follow = JSON.parse(decodeURIComponent(res.headers.get('x-assistant-suggestions') || '%5B%5D')); } catch (e) {}
+      if (!stopped && Array.isArray(follow) && follow.length) opts.onSuggest(follow);
+    }
     // SSE with a persistent line buffer: chunks split mid-line, and a
     // naive split per chunk would silently drop text.
     var reader = res.body.getReader(), decoder = new TextDecoder(), pending = '';

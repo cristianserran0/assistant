@@ -15,7 +15,7 @@ export interface Option { q: string; title: string; icon: string }
 /** A page an answer may show as a card under it, when it links to it. */
 export interface Card { href: string; title: string; sub?: string; thumb?: string }
 /** An answer written by hand (markdown, like the AI's). */
-export interface Written { read?: string; md: string; see?: string[] | null; cards?: boolean; suggestions?: string[] }
+export interface Written { read?: string | { title: string; path: string }[]; md: string; see?: string[] | null; cards?: boolean; suggestions?: string[] }
 /** A written answer played as the AI's, for testing. */
 export interface Specimen { question: string; answer: string; read?: unknown; suggestions?: string[] }
 
