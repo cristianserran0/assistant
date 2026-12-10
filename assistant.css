@@ -576,6 +576,11 @@
   .assistant-table :is(th, td):last-child { padding-inline-end: 0; }
   .assistant-table th { font-weight: var(--weight-semibold); color: var(--text-primary); }
   .assistant-table tr:last-child td { border-bottom: none; }
+  /* While a table streams in, the rows not shown yet are there unseen and
+     without height, so the columns have their final widths from the start
+     (stream.ts, GHOST). */
+  .assistant-table tr[data-ghost] > td { padding-block: 0; border-bottom: none; }
+  .assistant-table tr[data-ghost] > td > div { height: 0; overflow: hidden; }
 
   /* CARDS: a case study the answer links to, under it -- its image, its
      title and client, and where it goes. A whole card is the link. */

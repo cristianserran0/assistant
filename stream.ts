@@ -34,10 +34,20 @@ export function stream(opts) {
   function words() { return buffer.match(/\s*\S+/g) || []; }
   function revealable(w) { return done || /\s$/.test(buffer) ? w.length : Math.max(0, w.length - 1); }
   function shown() {
-    var w = words(), text = w.slice(0, revealed).join('');
+    var w = words(), raw = w.slice(0, revealed).join(''), text = raw;
     // a table row shows whole: the line being written waits until the next one starts
     if (revealed < w.length || !done) text = holdTableRow(text);
-    return cleanTrailingMarkdown(hideIncompleteLink(text));
+    var out = cleanTrailingMarkdown(hideIncompleteLink(text));
+    // A table's columns are sized by all its rows. The rows that have
+    // arrived but are not shown yet go in unseen (GHOST), so the columns
+    // take their final widths from the first row and do not move as the
+    // rest appear.
+    if (text.length < raw.length && ROW.test(lastLine(text))) {
+      var rest = buffer.slice(text.length).split('\n'), ghosts = [];
+      for (var i = 0; i < rest.length && ROW.test(rest[i]) && (i < rest.length - 1 || done); i++) ghosts.push(GHOST + rest[i]);
+      if (ghosts.length) out += '\n' + ghosts.join('\n');
+    }
+    return out;
   }
   function ages(now) {
     var out = [];
@@ -195,6 +205,10 @@ function holdTableRow(text) {
 }
 // Added to the brief's trimmer: a link still arriving ("[the wo" or
 // "[the work](/wo") is held back until it's complete.
+/** The last line that has anything on it. */
+function lastLine(text) { var l = text.replace(/\s+$/, '').split('\n'); return l[l.length - 1] || ''; }
+// Marks a table row that is there for the columns' widths only (shown()).
+var GHOST = '\u0000';
 function hideIncompleteLink(text) {
   return text.replace(/\[[^\]\n]*$/, '').replace(/\[[^\]\n]*\]\([^)\s]*$/, '');
 }
@@ -259,6 +273,8 @@ export function renderMarkdown(target, md) {
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
   md.split('\n').forEach(function (line) {
+    var ghost = line.charAt(0) === GHOST;
+    if (ghost) line = line.slice(1);
     // inside a code block, every line is code until the closing fence
     if (code) {
       if (/^\s*```\s*$/.test(line)) code = null;
@@ -302,7 +318,9 @@ export function renderMarkdown(target, md) {
         return;
       }
       var tr = table.tBodies[0].appendChild(make('tr'));
-      cells(line).forEach(function (c) { renderInline(tr.appendChild(make('td')), c); });
+      if (ghost) { tr.setAttribute('data-ghost', ''); tr.setAttribute('aria-hidden', 'true'); }
+      // (a ghost's text sits in a box of no height: it still gives the column its width)
+      cells(line).forEach(function (c) { var td = tr.appendChild(make('td')); renderInline(ghost ? td.appendChild(make('div')) : td, c); });
       return;
     }
     var ordered = NUMBER.test(line);
@@ -326,23 +344,39 @@ export function renderMarkdown(target, md) {
 // each fading word gets a negative animation-delay for its age: its fade
 // carries on from where it was instead of restarting. (Set through the
 // CSSOM, which the CSP allows.)
+var seen = new WeakMap();   // per answer being written: when each of its words first showed
 export function fadeNewest(root, ageList) {
-  var k = ageList.length;
-  if (!k) return;
+  // Which words are new is read from what is drawn, not from what was
+  // revealed: a revealed word may still be held back (a table row waits
+  // to be whole, a link to be complete), and marks like "|" or "-" are
+  // words to the reveal but draw nothing. Counting those faded words that
+  // were already there, again and again: the flicker. A row let go at
+  // once fades in whole.
+  var now = performance.now(), times = seen.get(root);
+  if (!times) { times = []; seen.set(root, times); }
   var nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) nodes.push(walk.currentNode);
-  for (var i = nodes.length - 1; i >= 0 && k > 0; i--) {
-    var parts = nodes[i].nodeValue.split(/(\s+)/), frag = [];
-    for (var j = parts.length - 1; j >= 0; j--) {
-      if (k > 0 && /\S/.test(parts[j])) {
-        var s = document.createElement('span');
-        s.className = 'word'; s.textContent = parts[j];
-        s.style.animationDelay = (-ageList[--k]) + 'ms';
-        frag.unshift(s);
-      } else frag.unshift(document.createTextNode(parts[j]));
-    }
-    var parent = nodes[i].parentNode;
-    frag.forEach(function (n) { parent.insertBefore(n, nodes[i]); });
-    parent.removeChild(nodes[i]);
+  while (walk.nextNode()) {
+    var n = walk.currentNode;
+    if (/\S/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('[data-ghost]'))) nodes.push(n);
   }
+  var at = 0;
+  nodes.forEach(function (node) {
+    var parts = node.nodeValue.split(/(\s+)/), frag = [], fresh = false;
+    parts.forEach(function (part) {
+      if (!/\S/.test(part)) { frag.push(document.createTextNode(part)); return; }
+      if (at >= times.length) times.push(now);
+      var age = now - times[at++];
+      if (age < FADE_MS) {
+        var s = document.createElement('span');
+        s.className = 'word'; s.textContent = part;
+        s.style.animationDelay = (-age) + 'ms';
+        frag.push(s); fresh = true;
+      } else frag.push(document.createTextNode(part));
+    });
+    if (!fresh) return;
+    var parent = node.parentNode;
+    frag.forEach(function (x) { parent.insertBefore(x, node); });
+    parent.removeChild(node);
+  });
+  times.length = at;   // fewer words than before (a held line): forget the rest
 }
