@@ -313,13 +313,10 @@ export function renderMarkdown(target, md, opts) {
       if (DIVIDER.test(line)) return;      // the line under the header row
       if (!table) {
         end();
-        // the system's dataset (data-table.css): tools, then the table in its frame; placed by .assistant-table
-        var place = make('div', 'assistant-table'), set = place.appendChild(make('div', 'dataset')),
-            search = set.appendChild(make('div', 'dataset-tools')).appendChild(make('label', 'dataset-search')),
-            frame = set.appendChild(make('div', 'data-table-frame')), scroll = frame.appendChild(make('div', 'data-table-scroll'));
-        search.appendChild(icon('search'));
-        var find = search.appendChild(make('input', 'field'));
-        find.type = 'search'; find.placeholder = 'Filter'; find.setAttribute('aria-label', 'Filter rows'); find.disabled = !use;
+        // the system's data table in its frame (data-table.css), placed by .assistant-table
+        // (the system's dataset has a toolbar with a search; the assistant's tables leave it out for now)
+        var place = make('div', 'assistant-table'), frame = place.appendChild(make('div', 'data-table-frame')),
+            scroll = frame.appendChild(make('div', 'data-table-scroll'));
         scroll.tabIndex = 0;
         table = scroll.appendChild(make('table', 'data-table'));
         target.appendChild(place);
@@ -331,6 +328,9 @@ export function renderMarkdown(target, md, opts) {
           var th = row.appendChild(make('th')), b = th.appendChild(make('button'));
           th.scope = 'col'; b.type = 'button'; b.disabled = !use;
           renderInline(b, c);
+          // the arrow's place is kept from the start, so sorting never moves the columns
+          var arrow = b.appendChild(make('span')); arrow.setAttribute('aria-hidden', 'true'); arrow.setAttribute('data-way', 'arrow-up');
+          arrow.appendChild(icon('arrow-up'));
           if (n) return;
           var pin = th.appendChild(make('button', 'data-table-pin'));
           pin.type = 'button'; pin.disabled = !use; pin.setAttribute('aria-pressed', 'true');
@@ -406,37 +406,25 @@ function watchTable(frame, table) {
 }
 
 // A finished table is used like any table: a header sorts by its column
-// (ascending, descending, then the order it was written in), and the
-// field above it keeps the rows that hold what is typed. Numbers sort as
-// numbers. A row left out stays in the table unseen, after the others, so
-// the columns keep their widths.
+// (ascending, descending, then the order it was written in). Numbers
+// sort as numbers. The pin lets go of the first column or holds it.
 var NUM = /^[-+]?\d[\d.,]*\s*%?$/;
 function useTable(frame, icon) {
-  var table = frame.querySelector('table'), body = table.tBodies[0], find = frame.parentNode.querySelector('.dataset-search input'),
+  var table = frame.querySelector('table'), body = table.tBodies[0],
       heads = [].slice.call(table.tHead.rows[0].cells), rows = [].slice.call(body.rows), col = -1, dir = 0;
-  var none = make('tr', 'data-table-none'), noneCell = none.appendChild(make('td'));
-  noneCell.colSpan = heads.length; noneCell.appendChild(make('div')).textContent = 'No rows match';
   function text(tr) { return tr.cells[col] ? tr.cells[col].textContent.trim() : ''; }
   function draw() {
-    var q = find.value.trim().toLowerCase(), list = rows.slice(), kept = [], left = [];
+    var list = rows.slice();
     if (dir) list.sort(function (a, b) {
       var x = text(a), y = text(b);
       if (NUM.test(x) && NUM.test(y)) return (parseFloat(x.replace(/,/g, '')) - parseFloat(y.replace(/,/g, ''))) * dir;
       return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) * dir;
     });
-    list.forEach(function (tr) {
-      var hit = !q || tr.textContent.toLowerCase().indexOf(q) >= 0;
-      flag(tr, 'data-ghost', !hit);
-      if (hit) tr.removeAttribute('aria-hidden'); else tr.setAttribute('aria-hidden', 'true');
-      (hit ? kept : left).push(tr);
-    });
-    if (none.parentNode) body.removeChild(none);
-    kept.concat(kept.length ? [] : [none], left).forEach(function (tr) { body.appendChild(tr); });
+    list.forEach(function (tr) { body.appendChild(tr); });
     heads.forEach(function (th, i) {
       if (i === col && dir) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
       var b = th.querySelector('button'), arrow = b.querySelector('span[aria-hidden]'), way = i === col && dir ? (dir > 0 ? 'arrow-up' : 'arrow-down') : '';
-      if (arrow && arrow.getAttribute('data-way') !== way) { b.removeChild(arrow); arrow = null; }
-      if (way && !arrow) { arrow = b.appendChild(make('span')); arrow.setAttribute('aria-hidden', 'true'); arrow.setAttribute('data-way', way); arrow.appendChild(icon(way)); }
+      if (way && arrow.getAttribute('data-way') !== way) { arrow.textContent = ''; arrow.appendChild(icon(way)); arrow.setAttribute('data-way', way); }
     });
     measureTable(frame);
   }
@@ -446,7 +434,6 @@ function useTable(frame, icon) {
       draw();
     });
   });
-  find.addEventListener('input', draw);
   var pin = frame.querySelector('.data-table-pin');
   if (pin) pin.addEventListener('click', function () {
     var on = frame.hasAttribute('data-unpinned');

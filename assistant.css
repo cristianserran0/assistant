@@ -564,23 +564,26 @@
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-tertiary);
   }
-  /* A TABLE is the system's dataset (data-table.css): its tools, then the
-     data table in its frame:
+  /* A TABLE is the system's data table in its frame (data-table.css):
      the frame holds still and the columns scroll inside it, never the
      panel. This is only where the frame stands. It is as wide as the
      text at least; a table with more to show grows past the text's
-     width, evenly to both sides, up to the panel's edges (less the
-     gutters) or --table-max, and scrolls from there. (A flex item wider
+     width, evenly to both sides, up to the panel's edges (less what is
+     left of the gutters) or --table-max, and scrolls from there. (A flex item wider
      than its line, centred, overflows on both sides alike.) */
   .assistant-table {
     display: flex;
     justify-content: center;
   }
-  .assistant-table > .dataset {
+  .assistant-table > .data-table-frame {
     flex: none;
     width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
-    min-width: 100%;
-    max-width: min(100cqi - 2 * var(--chat-padding-inline), var(--table-max));
+    /* optical alignment: the frame hangs out by its own padding and line,
+       so the first column's text starts on the answer's text line (and
+       the last column ends on it); the gutter to the panel's edge is
+       that much less */
+    min-width: calc(100% + 2 * var(--table-hang));
+    max-width: min(100cqi - 2 * (var(--chat-padding-inline) - var(--table-hang)), var(--table-max));
   }
   /* While a table streams in, the rows not shown yet are there unseen and
      without height, so the columns have their final widths from the start
@@ -995,7 +998,7 @@
    win over the layers; each first option is the rule above and has no
    styles here. Delete with their entries in data/experiments.ts. */
 /* lines only: no frame, the rows' lines run the width of the text */
-[experiment-table-look="lines"] .assistant-table .data-table-frame { border-color: transparent; border-radius: 0; }
+[experiment-table-look="lines"] .assistant-table .data-table-frame { border-color: transparent; border-radius: 0; min-width: 100%; max-width: min(100cqi - 2 * var(--chat-padding-inline), var(--table-max)); }
 [experiment-table-look="lines"] .assistant-table :is(th, td):first-child { padding-inline-start: 0; }
 [experiment-table-look="lines"] .assistant-table :is(th, td):last-child { padding-inline-end: 0; }
 /* where columns are cut: shades at both edges (after the held column, or at
@@ -1019,4 +1022,4 @@
 [experiment-table-edge="shade"] .assistant-table .data-table-frame[data-more]::after { opacity: 1; }
 [experiment-table-edge="fade"] .assistant-table .data-table-frame[data-more] .data-table-scroll { mask-image: var(--table-fade-end); }
 /* a wide panel: the table keeps to the text's width */
-[experiment-table-width="column"] .assistant-table > .dataset { max-width: 100%; }
+[experiment-table-width="column"] .assistant-table > .data-table-frame { max-width: 100%; }
