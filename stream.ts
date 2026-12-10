@@ -326,13 +326,16 @@ export function renderMarkdown(target, md, opts) {
         watchTable(frame, table);
         if (use) tables.push(frame);
         var row = table.appendChild(make('thead')).appendChild(make('tr'));
-        // a header sorts by its column: a button, with room kept for its arrow
-        cells(line).forEach(function (c) {
+        // a header sorts by its column: a button around its word; the first one is followed by the pin
+        cells(line).forEach(function (c, n) {
           var th = row.appendChild(make('th')), b = th.appendChild(make('button'));
           th.scope = 'col'; b.type = 'button'; b.disabled = !use;
           renderInline(b, c);
-          var arrow = b.appendChild(make('span')); arrow.setAttribute('aria-hidden', 'true');
-          arrow.appendChild(icon('arrow-up'));   // unseen until sorted: the room it will take
+          if (n) return;
+          var pin = th.appendChild(make('button', 'data-table-pin'));
+          pin.type = 'button'; pin.disabled = !use; pin.setAttribute('aria-pressed', 'true');
+          pin.setAttribute('aria-label', 'Keep the first column in view');
+          pin.appendChild(icon('pin'));
         });
         table.appendChild(make('tbody'));
         return;
@@ -359,13 +362,22 @@ export function renderMarkdown(target, md, opts) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
+  // a column of nothing but numbers lines up on the right (data-number)
+  [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
+    var rows = [].slice.call(t.tBodies[0].rows);
+    [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
+      if (!rows.length || !rows.every(function (tr) { return tr.cells[i] && NUM.test(tr.cells[i].textContent.trim()); })) return;
+      th.setAttribute('data-number', '');
+      rows.forEach(function (tr) { tr.cells[i].setAttribute('data-number', ''); });
+    });
+  });
   tables.forEach(function (frame) { useTable(frame, icon); });
 }
 
 // Where a table stands in its frame, said on the frame for its styles
-// (data-table.css): whether columns are cut at either edge, and whether
-// the first column is held in place (only while it scrolls and that
-// column leaves the others most of the frame). Measured when it is
+// (data-table.css): whether it scrolls, whether columns are cut at either
+// edge, and whether the first column is held in place (while it scrolls
+// and its pin is on). Measured when it is
 // drawn, when its size changes, and as it scrolls. A streaming answer
 // draws its table again every tick: one observer for all of them, which
 // lets go of a table once it has left the page.
@@ -374,8 +386,8 @@ function measureTable(frame) {
   var scroll = frame.querySelector('.data-table-scroll'), first = scroll && scroll.querySelector('th');
   if (!scroll || !first) return;
   var room = scroll.scrollWidth - scroll.clientWidth, at = Math.abs(scroll.scrollLeft);
-  var share = parseFloat(getComputedStyle(frame).getPropertyValue('--table-hold-share')) || 0;
-  flag(frame, 'data-hold', room > 1 && first.offsetWidth <= scroll.clientWidth * share);
+  flag(frame, 'data-scrolls', room > 1);
+  flag(frame, 'data-hold', room > 1 && !frame.hasAttribute('data-unpinned'));
   flag(frame, 'data-scrolled', at > 1);
   flag(frame, 'data-more', at < room - 1);
 }
@@ -422,7 +434,9 @@ function useTable(frame, icon) {
     kept.concat(kept.length ? [] : [none], left).forEach(function (tr) { body.appendChild(tr); });
     heads.forEach(function (th, i) {
       if (i === col && dir) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
-      if (i === col && dir) { var arrow = th.querySelector('span[aria-hidden]'); arrow.textContent = ''; arrow.appendChild(icon(dir > 0 ? 'arrow-up' : 'arrow-down')); }
+      var b = th.querySelector('button'), arrow = b.querySelector('span[aria-hidden]'), way = i === col && dir ? (dir > 0 ? 'arrow-up' : 'arrow-down') : '';
+      if (arrow && arrow.getAttribute('data-way') !== way) { b.removeChild(arrow); arrow = null; }
+      if (way && !arrow) { arrow = b.appendChild(make('span')); arrow.setAttribute('aria-hidden', 'true'); arrow.setAttribute('data-way', way); arrow.appendChild(icon(way)); }
     });
     measureTable(frame);
   }
@@ -433,6 +447,12 @@ function useTable(frame, icon) {
     });
   });
   find.addEventListener('input', draw);
+  var pin = frame.querySelector('.data-table-pin');
+  if (pin) pin.addEventListener('click', function () {
+    var on = frame.hasAttribute('data-unpinned');
+    flag(frame, 'data-unpinned', !on); pin.setAttribute('aria-pressed', String(on));
+    measureTable(frame);
+  });
 }
 
 // The newest words fade in. Every tick re-renders the whole prefix, so
