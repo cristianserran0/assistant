@@ -262,6 +262,7 @@
     border-radius: var(--radius-around-3);
     background: var(--fill-input);   /* a field's fill: a touch darker than the panel in light, lighter in dark */
     box-shadow: var(--shadow-field);   /* and a field's carving, in light mode */
+    position: relative;   /* drawn over the hairline by which the conversation's bottom fade overshoots */
   }
   .assistant-composer:focus-within { border-color: var(--mark); }
   .assistant-composer textarea {
@@ -696,8 +697,39 @@
   }
   .assistant-thread::before,
   .assistant-thread::after { background: var(--bg-surface); }
-  .assistant-thread::before { top: 0;    -webkit-mask-image: var(--fade-down); mask-image: var(--fade-down); }
-  .assistant-thread::after  { bottom: 0; -webkit-mask-image: var(--fade-up);   mask-image: var(--fade-up); }
+  /* Each fade is solid for its first few pixels, then thins out. The
+     curve alone is solid only at its very edge, so text a pixel or two
+     in was still faintly there and ended in a straight cut; and at a
+     browser zoom that is not a whole number the fade's end and the
+     scrolled text's end are rounded to the screen separately, so a
+     sliver could show past the fade. So: a solid band (4px inside the
+     conversation, a hairline outside it), and the curve after it at its
+     full length. The hairline outside is the panel's colour over the
+     panel (the header above; below, the input is drawn over it:
+     .assistant-composer is positioned for that). Two mask layers: the
+     band, and the curve on the rest. */
+  .assistant-thread::before,
+  .assistant-thread::after {
+    height: calc(var(--chat-fade) + var(--space-1) + var(--border-hairline));
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% calc(var(--space-1) + var(--border-hairline)), 100% var(--chat-fade);
+    mask-size: 100% calc(var(--space-1) + var(--border-hairline)), 100% var(--chat-fade);
+  }
+  .assistant-thread::before {
+    top: calc(var(--border-hairline) * -1);
+    -webkit-mask-image: linear-gradient(var(--black), var(--black)), var(--fade-down);
+    mask-image: linear-gradient(var(--black), var(--black)), var(--fade-down);
+    -webkit-mask-position: top, bottom;
+    mask-position: top, bottom;
+  }
+  .assistant-thread::after {
+    bottom: calc(var(--border-hairline) * -1);
+    -webkit-mask-image: linear-gradient(var(--black), var(--black)), var(--fade-up);
+    mask-image: linear-gradient(var(--black), var(--black)), var(--fade-up);
+    -webkit-mask-position: bottom, top;
+    mask-position: bottom, top;
+  }
   .assistant-thread[data-above]::before,
   .assistant-thread[data-below]::after { opacity: 1; }
   .assistant-log > .assistant-spacer { margin-top: calc(-1 * var(--space-4)); }   /* no extra list gap before it */
