@@ -50,13 +50,21 @@ function Star(props: { className?: string }) {
   );
 }
 
+/** One of the site's icons as a node, for what stream.ts draws outside React (a table's tools). */
+function iconNode(name: string): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  if (/^(arrow|chevron)-/.test(name)) svg.setAttribute('data-angular', '');
+  svg.innerHTML = shell().iconHTML((config().icons[name] || { outline: '' }).outline);
+  return svg;
+}
 // ---- text drawn by stream.ts into a node of ours ----
 function Markdown({ md }: { md: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    renderMarkdown(node, md, true);   // finished: its tables can be sorted and filtered
+    renderMarkdown(node, md, { use: true, icon: iconNode });   // finished: its tables can be sorted and filtered
   }, [md]);
   return <div className="assistant-md" ref={ref} />;
 }
@@ -410,7 +418,7 @@ function TurnItem({ turn }: { turn: Turn }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!body.current || turn.shown === null) return;
-    renderMarkdown(body.current, turn.shown);
+    renderMarkdown(body.current, turn.shown, { use: false, icon: iconNode });
     fadeNewest(body.current, turn.ages);
   }, [turn.shown, turn.ages]);
   return (

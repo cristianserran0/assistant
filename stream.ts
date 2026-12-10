@@ -268,9 +268,11 @@ var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\
     ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 function make(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
 function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
-// (use: the answer is finished, so its tables can be sorted and filtered;
-// while it streams they show the same controls, not yet available)
-export function renderMarkdown(target, md, use) {
+// (with: { use, icon } -- use: the answer is finished, so its tables can
+// be sorted and filtered; while it streams they show the same controls,
+// not yet available. icon(name): one of the site's icons, as a node.)
+export function renderMarkdown(target, md, opts) {
+  var use = !!(opts && opts.use), icon = (opts && opts.icon) || function () { return make('span'); };
   target.textContent = '';
   var tables = [];
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
@@ -311,10 +313,12 @@ export function renderMarkdown(target, md, use) {
       if (DIVIDER.test(line)) return;      // the line under the header row
       if (!table) {
         end();
-        // the system's data table in its frame (data-table.css), placed by .assistant-table
-        var place = make('div', 'assistant-table'), frame = place.appendChild(make('div', 'data-table-frame')),
-            tools = frame.appendChild(make('div', 'data-table-tools')), find = tools.appendChild(make('input', 'data-table-search')),
-            scroll = frame.appendChild(make('div', 'data-table-scroll'));
+        // the system's dataset (data-table.css): tools, then the table in its frame; placed by .assistant-table
+        var place = make('div', 'assistant-table'), set = place.appendChild(make('div', 'dataset')),
+            search = set.appendChild(make('div', 'dataset-tools')).appendChild(make('label', 'dataset-search')),
+            frame = set.appendChild(make('div', 'data-table-frame')), scroll = frame.appendChild(make('div', 'data-table-scroll'));
+        search.appendChild(icon('search'));
+        var find = search.appendChild(make('input', 'field'));
         find.type = 'search'; find.placeholder = 'Filter'; find.setAttribute('aria-label', 'Filter rows'); find.disabled = !use;
         scroll.tabIndex = 0;
         table = scroll.appendChild(make('table', 'data-table'));
@@ -327,7 +331,8 @@ export function renderMarkdown(target, md, use) {
           var th = row.appendChild(make('th')), b = th.appendChild(make('button'));
           th.scope = 'col'; b.type = 'button'; b.disabled = !use;
           renderInline(b, c);
-          b.appendChild(make('span')).setAttribute('aria-hidden', 'true');
+          var arrow = b.appendChild(make('span')); arrow.setAttribute('aria-hidden', 'true');
+          arrow.appendChild(icon('arrow-up'));   // unseen until sorted: the room it will take
         });
         table.appendChild(make('tbody'));
         return;
@@ -354,7 +359,7 @@ export function renderMarkdown(target, md, use) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
-  tables.forEach(useTable);
+  tables.forEach(function (frame) { useTable(frame, icon); });
 }
 
 // Where a table stands in its frame, said on the frame for its styles
@@ -394,8 +399,8 @@ function watchTable(frame, table) {
 // numbers. A row left out stays in the table unseen, after the others, so
 // the columns keep their widths.
 var NUM = /^[-+]?\d[\d.,]*\s*%?$/;
-function useTable(frame) {
-  var table = frame.querySelector('table'), body = table.tBodies[0], find = frame.querySelector('.data-table-search'),
+function useTable(frame, icon) {
+  var table = frame.querySelector('table'), body = table.tBodies[0], find = frame.parentNode.querySelector('.dataset-search input'),
       heads = [].slice.call(table.tHead.rows[0].cells), rows = [].slice.call(body.rows), col = -1, dir = 0;
   var none = make('tr', 'data-table-none'), noneCell = none.appendChild(make('td'));
   noneCell.colSpan = heads.length; noneCell.appendChild(make('div')).textContent = 'No rows match';
@@ -417,12 +422,11 @@ function useTable(frame) {
     kept.concat(kept.length ? [] : [none], left).forEach(function (tr) { body.appendChild(tr); });
     heads.forEach(function (th, i) {
       if (i === col && dir) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
-      if (i === col && dir) th.querySelector('span[aria-hidden]').textContent = dir > 0 ? '↑' : '↓';
+      if (i === col && dir) { var arrow = th.querySelector('span[aria-hidden]'); arrow.textContent = ''; arrow.appendChild(icon(dir > 0 ? 'arrow-up' : 'arrow-down')); }
     });
     measureTable(frame);
   }
   heads.forEach(function (th, i) {
-    th.querySelector('span[aria-hidden]').textContent = '↑';   // unseen until sorted: the room it will take
     th.querySelector('button').addEventListener('click', function () {
       if (col !== i) { col = i; dir = 1; } else dir = dir === 1 ? -1 : dir === -1 ? 0 : 1;
       draw();

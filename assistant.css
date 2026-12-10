@@ -564,7 +564,8 @@
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-tertiary);
   }
-  /* A TABLE is the system's data table in its frame (data-table.css):
+  /* A TABLE is the system's dataset (data-table.css): its tools, then the
+     data table in its frame:
      the frame holds still and the columns scroll inside it, never the
      panel. This is only where the frame stands. It is as wide as the
      text at least; a table with more to show grows past the text's
@@ -575,7 +576,7 @@
     display: flex;
     justify-content: center;
   }
-  .assistant-table > .data-table-frame {
+  .assistant-table > .dataset {
     flex: none;
     width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
     min-width: 100%;
@@ -994,7 +995,7 @@
    win over the layers; each first option is the rule above and has no
    styles here. Delete with their entries in data/experiments.ts. */
 /* lines only: no frame, the rows' lines run the width of the text */
-[experiment-table-look="lines"] .assistant-table > .data-table-frame { border-color: transparent; border-radius: 0; }
+[experiment-table-look="lines"] .assistant-table .data-table-frame { border-color: transparent; border-radius: 0; }
 [experiment-table-look="lines"] .assistant-table :is(th, td):first-child { padding-inline-start: 0; }
 [experiment-table-look="lines"] .assistant-table :is(th, td):last-child { padding-inline-end: 0; }
 /* the first column scrolls with the rest */
@@ -1008,4 +1009,4 @@
 [experiment-table-edge="none"] .assistant-table .data-table-frame :is(th, td):first-child::after { display: none; }
 [experiment-table-edge="fade"] .assistant-table .data-table-frame[data-more] .data-table-scroll { mask-image: var(--table-fade-end); }
 /* a wide panel: the table keeps to the text's width */
-[experiment-table-width="column"] .assistant-table > .data-table-frame { max-width: 100%; }
+[experiment-table-width="column"] .assistant-table > .dataset { max-width: 100%; }
