@@ -431,11 +431,15 @@
   :root[picking] :is(main :is(header, section, article, figure), button, a, summary, .assistant-log li) {
     outline: var(--border-accent) solid transparent;
     outline-offset: var(--pick-offset);
-    transition: outline-color var(--duration-interaction) var(--ease-standard), box-shadow var(--duration-interaction) var(--ease-standard);
+    /* the tint fades both ways. The line fades in only (below): a
+       transition here would start from the outline's own first colour,
+       the text's, and flash every part white as picking begins. */
+    transition: box-shadow var(--duration-interaction) var(--ease-standard);
   }
   :root[picking] :is(main :is(header, section, article, figure), button, a, summary, .assistant-log li)[data-pick-over] {
     outline-color: var(--mark);
     box-shadow: var(--pick-tint);
+    transition: outline-color var(--duration-interaction) var(--ease-standard), box-shadow var(--duration-interaction) var(--ease-standard);
   }
   /* a part of the page or an answer takes the indicator's corners; a control keeps its own shape */
   :root[picking] :is(main :is(header, section, article, figure), .assistant-log li) { border-radius: var(--pick-radius); }

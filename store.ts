@@ -138,16 +138,17 @@ export function ask(text: string) {
   const asked: Message = { from: 'user', text: q ? [q] : [] };
   if (pasted) asked.image = pasted.thumb;
   // What was picked or selected goes with this question and shows on it, as
-  // a screenshot does; the input starts clean. (With a screenshot it stays
-  // in the input: that question is asked once the picture has been read.)
-  if (!pasted && state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: p.kind === 'selection' }));
+  // a screenshot does: one message carries all of it, and the input starts
+  // clean. The context is taken now, since a screenshot is read first and
+  // its question asked after.
+  const page = pageContext();
+  if (state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: p.kind === 'selection' }));
   sayTo(chatId, asked);
-  set({ shot: null, asked: state.asked + 1 });
-  if (pasted) { readShot(chatId, asked, pasted, q); return true; }
+  set({ shot: null, picks: [], asked: state.asked + 1 });
+  if (pasted) { readShot(chatId, asked, pasted, q, page); return true; }
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
-  streamAnswer(q, test ? config().specimens[test[1]] : undefined);
-  if (state.picks.length) set({ picks: [] });
+  streamAnswer(q, test ? config().specimens[test[1]] : undefined, page);
   return true;
 }
 
@@ -165,7 +166,7 @@ export function playSpecimen(s: Specimen) {
 // while the assistant works ("Thinking", then "Reading Home and About" once
 // the Worker says what it read). The first revealed word settles it into
 // the past tense, and the answer grows under it.
-function streamAnswer(q: string, written?: Specimen) {
+function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pageContext> = pageContext()) {
   const chatId = state.chat.id;
   const id = written ? null : newId();
   let readList: { title: string; path: string }[] = [], started = false, follow: string[] | undefined;
@@ -176,7 +177,7 @@ function streamAnswer(q: string, written?: Specimen) {
     url: config().endpoints.ask,
     text: written ? written.answer : undefined,
     read: written ? written.read : undefined,
-    body: { messages: history(), page: pageContext(), id, chat: tracking() ? chatId : null, track: tracking() },
+    body: { messages: history(), page, id, chat: tracking() ? chatId : null, track: tracking() },
     onRead(list: typeof readList) {
       readList = list;
       if (!started && list.length) turn({ step: 'Reading the website', doing: 'read' });
@@ -217,7 +218,7 @@ function streamAnswer(q: string, written?: Specimen) {
 // A screenshot: the Worker has a vision model read its text (/api/image)
 // once; that text goes with the question, to the AI and in the chat's
 // history. The picture itself is never stored: only its thumbnail.
-function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
+function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page: ReturnType<typeof pageContext>) {
   const controller = new AbortController();
   set({ turn: { step: 'Reading the screenshot', doing: 'shot', working: true, shown: null, ages: [] } });
   stopTurn = () => controller.abort();
@@ -231,7 +232,7 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
       const text = String(j.text || '').trim();
       patchMessage(chatId, asked, { shotText: text });
       if (!text) throw new Error('empty');
-      streamAnswer(q || 'Here is a screenshot.');
+      streamAnswer(q || 'Here is a screenshot.', undefined, page);
     })
     .catch((err) => {
       end();
