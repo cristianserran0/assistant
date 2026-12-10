@@ -30,7 +30,8 @@ export type Doing = 'think' | 'read' | 'shot' | 'fallback' | 'went';
 export interface Turn { step: string; doing: Doing; working: boolean; shown: string | null; ages: number[] }
 export interface Shot { data: string; thumb: string }
 /** A part of the page: its section's heading ("intro": the top), the part's own name if it is inside one, and what the chip says. */
-export interface Pick { heading: string; part: string; label: string }
+/** …or text the visitor selected, on the page or in an answer (`quote`): then heading and part are empty. */
+export interface Pick { heading: string; part: string; label: string; quote?: string }
 export interface State {
   chats: Chat[];
   chat: Chat;
@@ -121,7 +122,11 @@ function history() {
 function pageContext() {
   const shell = window.AssistantShell;
   if (!shell.indexed) return null;
-  return { ...shell.lookingAt(), picks: state.picks.map(({ heading, part }) => ({ heading, part })) };
+  return {
+    ...shell.lookingAt(),
+    picks: state.picks.filter((p) => !p.quote).map(({ heading, part }) => ({ heading, part })),
+    quotes: state.picks.filter((p) => p.quote).map((p) => p.quote),
+  };
 }
 
 export function ask(text: string) {
@@ -136,6 +141,8 @@ export function ask(text: string) {
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
   streamAnswer(q, test ? config().specimens[test[1]] : undefined);
+  // Selected text went with this question and is done; parts of the page stay until removed.
+  if (state.picks.some((p) => p.quote)) set({ picks: state.picks.filter((p) => !p.quote) });
   return true;
 }
 
@@ -235,7 +242,7 @@ export const PICKS = 5;   // the most parts of the page one question carries
 /** Takes a part, unless it is there already or the limit is reached:
     nothing is dropped to make room. True while there is room for more. */
 export function addPick(p: Pick) {
-  const same = (x: Pick) => x.heading === p.heading && x.part === p.part;
+  const same = (x: Pick) => x.heading === p.heading && x.part === p.part && x.quote === p.quote;
   if (!state.picks.some(same) && state.picks.length < PICKS) set({ picks: [...state.picks, p] });
   return state.picks.length < PICKS;
 }

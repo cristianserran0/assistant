@@ -583,8 +583,8 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
   return (
     <p className="assistant-context" hidden={!picks.length}>
       {picks.map((p) => (
-        <span className="assistant-context-chip" key={p.heading + '|' + p.part}>
-          <Icon name="target" />
+        <span className="assistant-context-chip" key={p.heading + '|' + p.part + '|' + (p.quote || '')} data-quote={p.quote ? '' : undefined}>
+          {p.quote ? <Star className="icon" /> : <Icon name="target" />}
           <span className="assistant-context-label">Sent with your question: </span>
           <span data-context-name>{p.label}</span>
           <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}
@@ -607,6 +607,15 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   const picker = useRef<HTMLInputElement>(null);
   const draft = useRef(value); draft.current = value;
   const focus = () => input.current?.focus({ preventScroll: true });
+  const room = useRef(true); room.current = !full;
+  // Selected text, from the selection's menu (the shell): one more chip.
+  useEffect(() => {
+    const s = shell();
+    s.onQuote = (quote: string) => { addPick({ heading: '', part: '', label: quote, quote }); focus(); };
+    s.canQuote = () => room.current;
+    s.quoteFull = 'Up to ' + PICKS + ' pieces of context';
+    return () => { s.onQuote = s.canQuote = undefined; };
+  }, []);
   useEffect(() => {
     const leave = () => saveView({ draft: draft.current });
     window.addEventListener('pagehide', leave);

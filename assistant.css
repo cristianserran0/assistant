@@ -414,6 +414,8 @@
   }
   .assistant-context-chip > svg { flex: none; width: var(--icon-size); height: var(--icon-size); }
   .assistant-context-chip[hidden] { display: none; }
+  /* selected text: a line of it, as long as the input is wide */
+  .assistant-context-chip[data-quote] { min-width: 0; }
   .assistant-context-chip [data-context-name] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .assistant-context-chip .button { flex: none; color: var(--text-tertiary); }
   /* Picking (the target button, assistant-shell.js): the page's parts can
@@ -424,6 +426,31 @@
   [data-pick][hidden] { display: none; }
   @media (max-width: 663px) {
     [data-pick] { display: none; }
+  }
+
+  /* ---- the selection's menu ----
+     <div class="selection-menu" role="toolbar" data-selection-menu> <button class="button" data-selection-copy> <button class="button" data-selection-ask> </div>
+     Over both panels, at the selected text (assistant-shell.js places it
+     and sets data-open). It fades in and out; closed, it takes no clicks. */
+  .selection-menu {
+    position: fixed;
+    z-index: var(--z-skip);
+    display: flex;
+    gap: var(--space-half);
+    padding: var(--space-1);
+    border: var(--border-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-around-1);
+    background: var(--bg-overlay);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-overlay);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--duration-interaction) var(--ease-standard), visibility var(--duration-interaction);
+  }
+  .selection-menu[data-open] { opacity: 1; visibility: visible; }
+  .selection-menu .button[hidden] { display: none; }
+  @media (max-width: 663px) {
+    .selection-menu { display: none; }
   }
 
   .assistant-disclaimer {
