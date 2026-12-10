@@ -352,12 +352,12 @@ function Step({ doing, working = false, children }: { doing: Doing; working?: bo
 }
 
 // ---- one message of the chat ----
-function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }) {
+function MessageItem({ m, onRated, fresh = false }: { m: Message; onRated: (r: Rated) => void; fresh?: boolean }) {
   const li = useRef<HTMLLIElement>(null);
   const cards = cardsFor(m);
   const hasRead = !!m.read && (typeof m.read === 'string' || m.read.length > 0);
   return (
-    <li data-from={m.from} ref={li}>
+    <li data-from={m.from} ref={li} data-fresh={fresh ? '' : undefined}>
       {hasRead && <Step doing="read">Read the website</Step>}
       {m.step && <Step doing="fallback">{m.step}</Step>}
       {m.md !== undefined && <Markdown md={m.md} />}
@@ -409,7 +409,7 @@ function TurnItem({ turn }: { turn: Turn }) {
     fadeNewest(body.current, turn.ages);
   }, [turn.shown, turn.ages]);
   return (
-    <li data-from="assistant" className={turn.shown === null ? 'assistant-pending' : undefined}>
+    <li data-from="assistant" data-turn="" className={turn.shown === null ? 'assistant-pending' : undefined}>
       {/* a new action is a new line: its icon and its light start together */}
       {turn.step && <Step key={turn.doing} doing={turn.doing} working={turn.working}>{turn.step}</Step>}
       {turn.shown !== null && <div className="assistant-md" ref={body} />}
@@ -429,6 +429,11 @@ function TurnItem({ turn }: { turn: Turn }) {
 const JUMP_SLACK = 24;   // px the latest message may hide before "jump" shows
 function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRated: (r: Rated) => void }) {
   const { chat, turn } = state;
+  // The answer that has just been written (the turn ended this render):
+  // only that one fades in what comes under it.
+  const wasWriting = useRef(false), justWritten = useRef('');
+  if (wasWriting.current && !turn) justWritten.current = chat.id + ':' + (chat.messages.length - 1);
+  wasWriting.current = !!turn;
   const thread = useRef<HTMLDivElement>(null), log = useRef<HTMLOListElement>(null), spacer = useRef<HTMLLIElement>(null);
   const [jumpHidden, setJumpHidden] = useState(true);
   const scroll = useRef<ReturnType<typeof model> | null>(null);
@@ -554,7 +559,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
         </ul>
       </section>
       <ol className="assistant-log" aria-live="polite" ref={log} onClick={onClick}>
-        {chat.messages.map((m, i) => <MessageItem key={chat.id + ':' + i} m={m} onRated={onRated} />)}
+        {chat.messages.map((m, i) => <MessageItem key={chat.id + ':' + i} m={m} onRated={onRated} fresh={chat.id + ':' + i === justWritten.current} />)}
         {turn && <TurnItem turn={turn} />}
         <li className="assistant-spacer" aria-hidden="true" ref={spacer} />
       </ol>

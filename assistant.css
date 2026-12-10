@@ -199,7 +199,15 @@
     width: var(--icon-size);
     height: var(--icon-size);
     color: var(--text-tertiary);
-    animation: word-in var(--duration-word) var(--ease-standard) both;
+  }
+  /* only while the answer is being written: the finished message draws the
+     same line again, and a fade there would blink the icon */
+  [data-turn] .assistant-step .icon { animation: word-in var(--duration-word) var(--ease-standard) both; }
+  /* The answer just written: what comes under it (its cards, the questions
+     to ask next, copy and rating) fades in. Answers already in the chat
+     are simply there. */
+  [data-fresh] > :is(.assistant-cards, .assistant-suggestions, .assistant-rating, .assistant-links) {
+    animation: word-in var(--duration-moderate) var(--ease-standard) both;
   }
   .assistant-log .assistant-step { margin-block: var(--space-1) var(--space-3); }
 
