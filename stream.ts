@@ -17,6 +17,8 @@
 import { config } from './config';
 
 var WORD_MS = 60;     // one word every 60 ms: a steady reading pace
+var READ_AFTER_MS = 1100;    // the least the thinking step shows before what was read
+var WORDS_AFTER_MS = 2400;   // the least before an answer's first word
 var FADE_MS = 280;    // how long a new word takes to fade in (CSS .word)
 
 // ---- 1. reveal ticker + network ----
@@ -44,10 +46,15 @@ export function stream(opts) {
   }
 
   // Started on send, not on first chunk: it idles while there's nothing.
+  // An answer written ahead arrives at once; the steps still take their
+  // time, so it is thought about as any other: "Thinking" stays at least
+  // READ_AFTER_MS, and no word shows before WORDS_AFTER_MS. The AI's own
+  // answers are rarely that quick, so for them this changes little.
+  var began = performance.now();
   function tick(now) {
     if (!alive) return;                  // a stale frame can't revive a stopped ticker
     var w = words();
-    if (now - lastTick >= WORD_MS && revealed < revealable(w)) {
+    if (now - began >= WORDS_AFTER_MS && now - lastTick >= WORD_MS && revealed < revealable(w)) {
       revealed += 1; lastTick = now; times.push(now);
       opts.onReveal(shown(), ages(now));
     }
@@ -105,7 +112,8 @@ export function stream(opts) {
       // the same name would replace it -- every answer failed that way)
       var pages = [];
       try { pages = JSON.parse(decodeURIComponent(res.headers.get('x-assistant-read') || '%5B%5D')); } catch (e) {}
-      if (!stopped) opts.onRead(Array.isArray(pages) ? pages : []);
+      // not before the thinking step has had its moment (READ_AFTER_MS)
+      setTimeout(function () { if (!stopped && !failed) opts.onRead(Array.isArray(pages) ? pages : []); }, Math.max(0, READ_AFTER_MS - (performance.now() - began)));
     }
     // questions to offer under a written answer (x-assistant-suggestions)
     if (opts.onSuggest) {
