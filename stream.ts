@@ -344,7 +344,7 @@ export function renderMarkdown(target, md, opts) {
       if (ghost) { tr.setAttribute('data-ghost', ''); tr.setAttribute('aria-hidden', 'true'); }
       // (a cell's text sits in a box of its own: in a row that is there unseen, a ghost
       // or one the filter left out, the box has no height and still gives the column its width)
-      cells(line).forEach(function (c) { renderInline(tr.appendChild(make('td')).appendChild(make('div')), c); });
+      cells(line).forEach(function (c) { cell(tr.appendChild(make('td')).appendChild(make('div')), c, icon); });
       return;
     }
     var ordered = NUMBER.test(line);
@@ -362,11 +362,15 @@ export function renderMarkdown(target, md, opts) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
-  // a column of nothing but numbers lines up on the right (data-number)
+  // a column of nothing but numbers lines up on the right (data-number); a column of sentences keeps a reading width (data-long)
   [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
     var rows = [].slice.call(t.tBodies[0].rows);
     [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
-      if (!rows.length || !rows.every(function (tr) { return tr.cells[i] && NUM.test(tr.cells[i].textContent.trim()); })) return;
+      // a column holding a sentence (40 characters or more in any cell) keeps a reading width (data-long),
+      // so in a table that scrolls it is not squeezed into a tall, narrow strip
+      if (rows.some(function (tr) { return tr.cells[i] && tr.cells[i].textContent.trim().length >= 40; })) rows.forEach(function (tr) { if (tr.cells[i]) tr.cells[i].setAttribute('data-long', ''); });
+      var values = rows.map(function (tr) { var td = tr.cells[i]; return td && td.firstElementChild && td.firstElementChild.hasAttribute('data-mark') ? '' : valueOf(td); });
+      if (!values.some(function (v) { return typeof v === 'number'; }) || !values.every(function (v) { return v === null || typeof v === 'number'; })) return;
       th.setAttribute('data-number', '');
       rows.forEach(function (tr) { tr.cells[i].setAttribute('data-number', ''); });
     });
@@ -408,17 +412,41 @@ function watchTable(frame, table) {
 // A finished table is used like any table: a header sorts by its column
 // (ascending, descending, then the order it was written in). Numbers
 // sort as numbers. The pin lets go of the first column or holds it.
-var NUM = /^[-+]?\d[\d.,]*\s*%?$/;
+// WHAT A CELL IS. Text, as written. A number: digits with an optional
+// sign, currency before or after, a percent sign or a short unit ("1,299 €",
+// "13.5 h", "98%"); a column of numbers lines up on the right and sorts by
+// value. A mark: a cell that is only a tick or a cross is drawn as the
+// icon and read out as Yes or No; it sorts No before Yes. Nothing: a cell
+// that is empty or only a dash, quieter, and last however the column is
+// sorted.
+var NUM = /^[-+]?\s?[$€£]?\s?\d[\d.,]*\s*(%|€|\$|£|[a-zA-Zµ″"]{1,4})?$/, YES = /^[✓✔✅☑]\uFE0F?$/, NO = /^[✗✘❌✕×]\uFE0F?$/, NONE = /^[-–—]?$/;
+function cell(box, text, icon) {
+  var mark = YES.test(text) ? 'yes' : NO.test(text) ? 'no' : '';
+  if (mark) {
+    box.setAttribute('data-mark', mark); box.setAttribute('role', 'img'); box.setAttribute('aria-label', mark === 'yes' ? 'Yes' : 'No');
+    box.appendChild(icon(mark === 'yes' ? 'check' : 'close'));
+    return;
+  }
+  if (NONE.test(text)) box.setAttribute('data-empty', '');
+  renderInline(box, text);
+}
+// A cell's value for sorting and for telling a column of numbers: a number, text, or null for nothing.
+function valueOf(td) {
+  var box = td && td.firstElementChild, mark = box && box.getAttribute('data-mark'), text = td ? td.textContent.trim() : '';
+  if (mark) return mark === 'yes' ? 1 : 0;
+  if (!td || (box && box.hasAttribute('data-empty'))) return null;
+  return NUM.test(text) ? parseFloat(text.replace(/[^\d.-]/g, '')) : text;
+}
 function useTable(frame, icon) {
   var table = frame.querySelector('table'), body = table.tBodies[0],
       heads = [].slice.call(table.tHead.rows[0].cells), rows = [].slice.call(body.rows), col = -1, dir = 0;
-  function text(tr) { return tr.cells[col] ? tr.cells[col].textContent.trim() : ''; }
   function draw() {
     var list = rows.slice();
     if (dir) list.sort(function (a, b) {
-      var x = text(a), y = text(b);
-      if (NUM.test(x) && NUM.test(y)) return (parseFloat(x.replace(/,/g, '')) - parseFloat(y.replace(/,/g, ''))) * dir;
-      return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+      var x = valueOf(a.cells[col]), y = valueOf(b.cells[col]);
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;   // nothing comes last, either way
+      if (typeof x === 'number' && typeof y === 'number') return (x - y) * dir;
+      return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }) * dir;
     });
     list.forEach(function (tr) { body.appendChild(tr); });
     heads.forEach(function (th, i) {
