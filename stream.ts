@@ -308,10 +308,13 @@ export function renderMarkdown(target, md) {
       if (DIVIDER.test(line)) return;      // the line under the header row
       if (!table) {
         end();
-        var scroll = make('div', 'assistant-table');
+        // the system's data table in its frame (data-table.css), placed by .assistant-table
+        var place = make('div', 'assistant-table'), frame = place.appendChild(make('div', 'data-table-frame')),
+            scroll = frame.appendChild(make('div', 'data-table-scroll'));
         scroll.tabIndex = 0;
-        table = scroll.appendChild(make('table'));
-        target.appendChild(scroll);
+        table = scroll.appendChild(make('table', 'data-table'));
+        target.appendChild(place);
+        watchTable(frame, table);
         var row = table.appendChild(make('thead')).appendChild(make('tr'));
         cells(line).forEach(function (c) { renderInline(row.appendChild(make('th')), c); });
         table.appendChild(make('tbody'));
@@ -338,6 +341,37 @@ export function renderMarkdown(target, md) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
+}
+
+// Where a table stands in its frame, said on the frame for its styles
+// (data-table.css): whether columns are cut at either edge, and whether
+// the first column is held in place (only while it scrolls and that
+// column leaves the others most of the frame). Measured when it is
+// drawn, when its size changes, and as it scrolls. A streaming answer
+// draws its table again every tick: one observer for all of them, which
+// lets go of a table once it has left the page.
+function flag(node, name, on) { if (on) node.setAttribute(name, ''); else node.removeAttribute(name); }
+function measureTable(frame) {
+  var scroll = frame.firstElementChild, first = scroll && scroll.querySelector('th');
+  if (!scroll || !first) return;
+  var room = scroll.scrollWidth - scroll.clientWidth, at = Math.abs(scroll.scrollLeft);
+  var share = parseFloat(getComputedStyle(frame).getPropertyValue('--table-hold-share')) || 0;
+  flag(frame, 'data-hold', room > 1 && first.offsetWidth <= scroll.clientWidth * share);
+  flag(frame, 'data-scrolled', at > 1);
+  flag(frame, 'data-more', at < room - 1);
+}
+var tableSizes = typeof ResizeObserver === 'function' ? new ResizeObserver(function (entries) {
+  entries.forEach(function (e) {
+    var frame = e.target.closest('.data-table-frame');
+    if (!e.target.isConnected || !frame) { tableSizes.unobserve(e.target); return; }
+    measureTable(frame);
+    frame.setAttribute('data-live', '');
+  });
+}) : null;
+function watchTable(frame, table) {
+  var scroll = frame.firstElementChild;
+  scroll.addEventListener('scroll', function () { measureTable(frame); }, { passive: true });
+  if (tableSizes) { tableSizes.observe(scroll); tableSizes.observe(table); }
 }
 
 // The newest words fade in. Every tick re-renders the whole prefix, so

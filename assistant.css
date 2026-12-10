@@ -564,30 +564,27 @@
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-tertiary);
   }
-  /* a table scrolls sideways inside the answer, never the panel */
+  /* A TABLE is the system's data table in its frame (data-table.css):
+     the frame holds still and the columns scroll inside it, never the
+     panel. This is only where the frame stands. It is as wide as the
+     text at least; a table with more to show grows past the text's
+     width, evenly to both sides, up to the panel's edges (less the
+     gutters) or --table-max, and scrolls from there. (A flex item wider
+     than its line, centred, overflows on both sides alike.) */
   .assistant-table {
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
+    display: flex;
+    justify-content: center;
   }
-  .assistant-table table {
+  .assistant-table > .data-table-frame {
+    flex: none;
+    width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
     min-width: 100%;
-    border-collapse: collapse;
+    max-width: min(100cqi - 2 * var(--chat-padding-inline), var(--table-max));
   }
-  .assistant-table :is(th, td) {
-    padding: var(--space-2) var(--space-3);
-    border-bottom: var(--border-hairline) solid var(--border-subtle);
-    text-align: left;
-    vertical-align: top;
-  }
-  .assistant-table :is(th, td):first-child { padding-inline-start: 0; }
-  .assistant-table :is(th, td):last-child { padding-inline-end: 0; }
-  .assistant-table th { font-weight: var(--weight-semibold); color: var(--text-primary); }
-  .assistant-table tr:last-child td { border-bottom: none; }
   /* While a table streams in, the rows not shown yet are there unseen and
      without height, so the columns have their final widths from the start
      (stream.ts, GHOST). */
-  .assistant-table tr[data-ghost] > td { padding-block: 0; border-bottom: none; }
+  .assistant-table tr[data-ghost] > td { padding-block: 0; border: none; }
   .assistant-table tr[data-ghost] > td > div { height: 0; overflow: hidden; }
 
   /* CARDS: a case study the answer links to, under it -- its image, its
@@ -993,3 +990,22 @@
   }
 }
 
+/* EXPERIMENTS (WEB-53): the texture of a table in an answer. Unlayered, to
+   win over the layers; each first option is the rule above and has no
+   styles here. Delete with their entries in data/experiments.ts. */
+/* lines only: no frame, the rows' lines run the width of the text */
+[experiment-table-look="lines"] .assistant-table > .data-table-frame { border-color: transparent; border-radius: 0; }
+[experiment-table-look="lines"] .assistant-table :is(th, td):first-child { padding-inline-start: 0; }
+[experiment-table-look="lines"] .assistant-table :is(th, td):last-child { padding-inline-end: 0; }
+/* the first column scrolls with the rest */
+[experiment-table-hold="free"] .assistant-table .data-table-frame[data-hold] :is(th, td):first-child { position: static; }
+[experiment-table-hold="free"] .assistant-table .data-table-frame[data-hold] :is(th, td):first-child::after { display: none; }
+[experiment-table-hold="free"] .assistant-table .data-table-frame[data-scrolled]::before { opacity: 1; }
+/* cut columns fade out, or say nothing */
+[experiment-table-edge="fade"] .assistant-table .data-table-frame::after,
+[experiment-table-edge="none"] .assistant-table .data-table-frame::before,
+[experiment-table-edge="none"] .assistant-table .data-table-frame::after,
+[experiment-table-edge="none"] .assistant-table .data-table-frame :is(th, td):first-child::after { display: none; }
+[experiment-table-edge="fade"] .assistant-table .data-table-frame[data-more] .data-table-scroll { mask-image: var(--table-fade-end); }
+/* a wide panel: the table keeps to the text's width */
+[experiment-table-width="column"] .assistant-table > .data-table-frame { max-width: 100%; }
