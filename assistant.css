@@ -130,10 +130,14 @@
     transition: scale var(--duration-fast) var(--ease-standard);
   }
   .assistant-header:has(.assistant-chats:popover-open) .assistant-title svg { scale: 1 -1; }
+  /* it has no face of its own, so it takes the blue tint under the
+     pointer, as a ghost button and a menu's items do (the grey
+     --state-hovered is for controls with a face) */
+  .assistant-title { transition: background-color var(--duration-interaction) var(--ease-standard); }
   @media (hover: hover) {
-    .assistant-title:hover { background-image: linear-gradient(var(--state-hovered), var(--state-hovered)); }
+    .assistant-title:hover { background-color: var(--state-hovered-tint); }
   }
-  .assistant-title:active { background-image: linear-gradient(var(--state-pressed), var(--state-pressed)); }
+  .assistant-title:active { background-color: var(--state-pressed-tint); }
 
   /* ---- log ---- */
   /* The guide scrolls on its own: only the log scrolls, so its scrollbar
