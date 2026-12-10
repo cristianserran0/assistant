@@ -13,7 +13,7 @@
    The stream itself (pacing, the word fade, the markdown) is stream.ts. */
 import { useSyncExternalStore } from 'react';
 import { config, type Specimen } from './config';
-import { offline, readNames, type Message } from './data';
+import { offline, type Message } from './data';
 import { stream } from './stream';
 
 declare global {
@@ -25,7 +25,9 @@ declare global {
 
 export interface Chat { id: string; kept: boolean; updated: number; messages: Message[]; specimen?: boolean }
 /** The answer in progress: its step line, and the words shown so far. */
-export interface Turn { step: string; working: boolean; shown: string | null; ages: number[] }
+/** What the assistant is doing: the step line's icon follows it. */
+export type Doing = 'think' | 'read' | 'shot' | 'fallback' | 'went';
+export interface Turn { step: string; doing: Doing; working: boolean; shown: string | null; ages: number[] }
 export interface Shot { data: string; thumb: string }
 /** A part of the page: its section's heading ("intro": the top), the part's own name if it is inside one, and what the chip says. */
 export interface Pick { heading: string; part: string; label: string }
@@ -157,7 +159,7 @@ function streamAnswer(q: string, written?: Specimen) {
   let readList: { title: string; path: string }[] = [], started = false, follow: string[] | undefined;
   const turn = (patch: Partial<Turn>) => { if (state.turn) set({ turn: { ...state.turn, ...patch } }); };
   const end = () => { stopTurn = null; set({ turn: null }); };
-  set({ turn: { step: 'Thinking', working: true, shown: null, ages: [] } });
+  set({ turn: { step: 'Thinking', doing: 'think', working: true, shown: null, ages: [] } });
   stopTurn = stream({
     url: config().endpoints.ask,
     text: written ? written.answer : undefined,
@@ -165,12 +167,12 @@ function streamAnswer(q: string, written?: Specimen) {
     body: { messages: history(), page: pageContext(), id, chat: tracking() ? chatId : null, track: tracking() },
     onRead(list: typeof readList) {
       readList = list;
-      if (!started && list.length) turn({ step: 'Reading ' + readNames(list) });
+      if (!started && list.length) turn({ step: 'Reading the website', doing: 'read' });
     },
     onSuggest(list: string[]) { follow = list; },
     onReveal(shown: string, ages: number[]) {
       started = true;
-      turn({ working: false, step: readList.length ? 'Read ' + readNames(readList) : '', shown, ages });
+      turn({ working: false, step: readList.length ? 'Read the website' : '', doing: 'read', shown, ages });
     },
     onDone(finalText: string) {
       end();
@@ -189,10 +191,10 @@ function streamAnswer(q: string, written?: Specimen) {
       // The AI can't answer: the step line says the assistant is falling
       // back, then the written answer arrives at the same pace as any other.
       const fell = { ...m, step: 'Fell back to a pre-written answer' };
-      turn({ step: 'Falling back to a pre-written answer', working: true, shown: null, ages: [] });
+      turn({ step: 'Falling back to a pre-written answer', doing: 'fallback', working: true, shown: null, ages: [] });
       stopTurn = stream({
         url: '', text: m.md,
-        onReveal(shown: string, ages: number[]) { turn({ working: false, step: fell.step, shown, ages }); },
+        onReveal(shown: string, ages: number[]) { turn({ working: false, step: fell.step, doing: 'fallback', shown, ages }); },
         onDone() { settle(fell); },
         onError() { settle(fell); },
       }).stop;
@@ -205,7 +207,7 @@ function streamAnswer(q: string, written?: Specimen) {
 // history. The picture itself is never stored: only its thumbnail.
 function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
   const controller = new AbortController();
-  set({ turn: { step: 'Reading the screenshot', working: true, shown: null, ages: [] } });
+  set({ turn: { step: 'Reading the screenshot', doing: 'shot', working: true, shown: null, ages: [] } });
   stopTurn = () => controller.abort();
   const end = () => { stopTurn = null; set({ turn: null }); };
   fetch(config().endpoints.image, {

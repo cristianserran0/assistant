@@ -183,9 +183,23 @@
      air around it: it is neither the question above nor the answer
      below. (Named through the log, to outrank its paragraph reset.) */
   .assistant-step {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: fit-content;   /* the light below crosses the line, not the panel */
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-tertiary);
+  }
+  /* Its icon says what was done: the star for thinking, a page for
+     reading, the paperclip for a screenshot, the compass for going
+     somewhere, the "i" for a fallback. A new one fades in. */
+  .assistant-step .icon {
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    color: var(--text-tertiary);
+    animation: word-in var(--duration-word) var(--ease-standard) both;
   }
   .assistant-log .assistant-step { margin-block: var(--space-1) var(--space-3); }
 
@@ -199,8 +213,20 @@
     color: transparent;
     animation: shimmer var(--duration-shimmer) linear infinite;
   }
+  /* The icon is not text, so the clipped light misses it: it brightens
+     on its own as the light enters the line, which is a quarter of the
+     way into each pass (the gradient is three lines wide and its bright
+     band starts half a line before the left edge). */
+  .assistant-step[data-working] .icon {
+    animation: word-in var(--duration-word) var(--ease-standard) both,
+               shimmer-icon var(--duration-shimmer) linear infinite;
+  }
   .assistant-log .assistant-pending .assistant-step { margin-bottom: 0; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @keyframes shimmer-icon {
+    0%, 12%, 40%, 100% { color: var(--text-tertiary); }
+    26% { color: var(--text-primary); }
+  }
 
   .assistant-links {
     list-style-type: none;

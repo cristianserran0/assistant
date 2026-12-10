@@ -10,13 +10,13 @@
    window.AssistantShell; an answer's markdown and its word fade are
    stream.ts, which draws into a node handed to it. */
 import { flushSync } from 'react-dom';
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
-import { blankState, cardsFor, plainOf, readNames, here, type Message } from './data';
+import { blankState, cardsFor, plainOf, here, type Message } from './data';
 import {
   LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, sendFeedback,
-  session, stop, store, titleOf, toggleKeep, useAssistant, type State, type Turn,
+  session, stop, store, titleOf, toggleKeep, useAssistant, type Doing, type State, type Turn,
 } from './store';
 
 const shell = () => window.AssistantShell;
@@ -42,9 +42,9 @@ function Icon({ name, twin = false, filled = false, ...rest }: { name: string; t
   return <svg ref={ref} className="icon" viewBox="0 0 24 24" aria-hidden="true" data-angular={/^(arrow|chevron)-/.test(name) ? '' : undefined} {...rest} />;
 }
 /** The assistant's own four-point star. */
-function Star() {
+function Star(props: { className?: string }) {
   return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+    <svg {...props} viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
       <path d="M8 2.25Q9.5 6.5 13.75 8 9.5 9.5 8 13.75 6.5 9.5 2.25 8 6.5 6.5 8 2.25Z" />
     </svg>
   );
@@ -338,6 +338,19 @@ function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void
   );
 }
 
+// ---- what the assistant did or is doing: one line, its icon by the action ----
+// Said in general ("Reading the website"), never page by page. While it
+// works, a light passes across the icon and the words (assistant.css).
+const STEP_ICON: Record<Doing, string> = { think: '', read: 'page', shot: 'paperclip', fallback: 'info', went: 'compass' };
+function Step({ doing, working = false, children }: { doing: Doing; working?: boolean; children: ReactNode }) {
+  return (
+    <p className="assistant-step" data-working={working ? '' : undefined}>
+      {STEP_ICON[doing] ? <Icon key={doing} name={STEP_ICON[doing]} /> : <Star key="think" className="icon" />}
+      <span>{children}</span>
+    </p>
+  );
+}
+
 // ---- one message of the chat ----
 function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }) {
   const li = useRef<HTMLLIElement>(null);
@@ -345,8 +358,8 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
   const hasRead = !!m.read && (typeof m.read === 'string' || m.read.length > 0);
   return (
     <li data-from={m.from} ref={li}>
-      {hasRead && <p className="assistant-step">{'Read ' + readNames(m.read)}</p>}
-      {m.step && <p className="assistant-step">{m.step}</p>}
+      {hasRead && <Step doing="read">Read the website</Step>}
+      {m.step && <Step doing="fallback">{m.step}</Step>}
       {m.md !== undefined && <Markdown md={m.md} />}
       {/* the case studies the answer links to, or names: cards under it */}
       {cards.length > 0 && (
@@ -371,7 +384,7 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
         </ul>
       )}
       {/* what the assistant did, after what it said: a link to go again */}
-      {m.went && <p className="assistant-step"><a href={m.went.href} data-go="">{'Went to ' + m.went.name}</a></p>}
+      {m.went && <Step doing="went"><a href={m.went.href} data-go="">{'Went to ' + m.went.name}</a></Step>}
       {m.rateable && <Rating m={m} li={() => li.current} onRated={onRated} />}
     </li>
   );
@@ -386,7 +399,8 @@ function TurnItem({ turn }: { turn: Turn }) {
   }, [turn.shown, turn.ages]);
   return (
     <li data-from="assistant" className={turn.shown === null ? 'assistant-pending' : undefined}>
-      {turn.step && <p className="assistant-step" data-working={turn.working ? '' : undefined}>{turn.step}</p>}
+      {/* a new action is a new line: its icon and its light start together */}
+      {turn.step && <Step key={turn.doing} doing={turn.doing} working={turn.working}>{turn.step}</Step>}
       {turn.shown !== null && <div className="assistant-md" ref={body} />}
     </li>
   );
