@@ -311,6 +311,9 @@ function finish(block, icon) {
   block.nodes.forEach(function (node) {
     if (node.nodeType !== 1) return;
     [].forEach.call(node.querySelectorAll('.data-table-frame'), function (frame) {
+      // the row still to come goes with the writing (this block is kept, not drawn again)
+      [].forEach.call(frame.querySelectorAll('tr[data-skeleton]'), function (tr) { tr.parentNode.removeChild(tr); });
+      [].forEach.call(frame.querySelectorAll('table[aria-busy]'), function (t) { t.removeAttribute('aria-busy'); });
       [].forEach.call(frame.querySelectorAll('th button'), function (b) { b.disabled = false; });
       useTable(frame, icon);
     });
