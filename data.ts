@@ -36,9 +36,9 @@ export function offline(kind: string, q: string): Message {
     rate: 'That’s a lot of questions at once; give me a minute.',
   } as Record<string, string>)[kind] || 'I couldn’t reach the AI just now.';
   const written = config().answer;
-  if (!written) return { from: 'assistant', offline: true, md: '*' + why + '*' };
+  if (!written) return { from: 'assistant', offline: true, md: why };
   const a = written(q);
-  return { from: 'assistant', offline: true, rateable: true, read: a.read, md: '*' + why + ' Here’s what I know offline.*\n\n' + a.md, see: a.see, cards: a.cards, suggestions: a.suggestions };
+  return { from: 'assistant', offline: true, rateable: true, read: a.read, md: why + ' Here’s what I know offline.\n\n' + a.md, see: a.see, cards: a.cards, suggestions: a.suggestions };
 }
 
 // ---- what the assistant did: the step line above an answer ----
