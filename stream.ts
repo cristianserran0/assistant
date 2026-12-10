@@ -418,9 +418,26 @@ function drawBlock(target, md, use, icon) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
+  // A TABLE STILL BEING WRITTEN ends in a row of skeletons, where its next
+  // row will be: there from the moment its header is, and gone once the
+  // table is finished (another block follows it, or the answer has ended).
+  // This block is drawn again every tick, so each skeleton's pulse is set
+  // to the clock (a negative delay): it carries on instead of restarting.
+  if (!use && table) {
+    var body = table.tBodies[0], wait = make('tr'), phase = '-' + Math.round(performance.now()) + 'ms';
+    wait.setAttribute('data-skeleton', ''); wait.setAttribute('aria-hidden', 'true');
+    [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
+      var bar = wait.appendChild(make('td')).appendChild(make('div')).appendChild(make('span', 'skeleton'));
+      if (n) bar.setAttribute('data-length', 'short');
+      bar.textContent = '\u00a0'; bar.style.animationDelay = phase;
+    });
+    body.insertBefore(wait, body.querySelector('tr[data-ghost]'));
+    table.setAttribute('aria-busy', 'true');
+  }
   // what each column is, from all its cells (see "what a cell is")
   [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
-    var rows = [].slice.call(t.tBodies[0].rows), said = (t.getAttribute('data-said') || '').split(',');
+    var rows = [].slice.call(t.tBodies[0].rows).filter(function (tr) { return !tr.hasAttribute('data-skeleton'); }), said = (t.getAttribute('data-said') || '').split(','),
+        wait = t.tBodies[0].querySelector('tr[data-skeleton]');
     [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
       var tds = rows.map(function (tr) { return tr.cells[i]; }).filter(Boolean);
       // a column holding a sentence (40 characters or more in any cell) keeps a reading width (data-long),
@@ -436,6 +453,7 @@ function drawBlock(target, md, use, icon) {
       if (said[i] === 's' || !amounts(full.map(function (b) { return b.textContent.trim(); }), th.textContent.trim(), said[i] === 'e')) return;
       th.setAttribute('data-number', '');
       tds.forEach(function (td) { td.setAttribute('data-number', ''); });
+      if (wait && wait.cells[i]) wait.cells[i].setAttribute('data-number', '');
     });
   });
   tables.forEach(function (frame) { useTable(frame, icon); });
