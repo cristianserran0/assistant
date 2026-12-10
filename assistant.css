@@ -52,7 +52,7 @@
      included -- no gap, no rounded corners, no shadow: on a phone a
      floating card only showed slivers of the page round its corners. It
      still slides in from the right, and closes with its own ×. */
-  @media (max-width: 760px) {
+  @media (max-width: 663px) {
     .assistant {
       inset: 0;
       width: auto;
@@ -396,7 +396,7 @@
   :root[picking] main :is(header, section, article, figure) { cursor: crosshair; user-select: none; }   /* Shift + click picks several: it must not select text */
   [data-pick-over] { outline: var(--border-accent) solid var(--mark); outline-offset: var(--focus-offset); }
   [data-pick][hidden] { display: none; }
-  @media (max-width: 760px) {
+  @media (max-width: 663px) {
     [data-pick] { display: none; }
   }
 

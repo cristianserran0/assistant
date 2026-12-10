@@ -20,7 +20,7 @@ import {
 } from './store';
 
 const shell = () => window.AssistantShell;
-const phone = window.matchMedia('(max-width: 760px)');
+const phone = window.matchMedia('(max-width: 663px)');
 
 // Carried across pages for the session: where the conversation was
 // scrolled to, and anything half-typed (the same record as src/assistant/).
