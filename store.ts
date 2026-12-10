@@ -183,9 +183,19 @@ function streamAnswer(q: string, written?: Specimen) {
       if (went) window.AssistantShell.goTo(went.href);
     },
     onError(kind: string) {
-      end();
-      sayTo(chatId, offline(kind, q));
-      set({ settled: state.settled + 1 });
+      const m = offline(kind, q);
+      const settle = (msg: Message) => { end(); sayTo(chatId, msg); set({ settled: state.settled + 1 }); };
+      if (!config().answer || m.md === undefined) return settle(m);
+      // The AI can't answer: the step line says the assistant is falling
+      // back, then the written answer arrives at the same pace as any other.
+      const fell = { ...m, step: 'Fell back to a pre-written answer' };
+      turn({ step: 'Falling back to a pre-written answer', working: true, shown: null, ages: [] });
+      stopTurn = stream({
+        url: '', text: m.md,
+        onReveal(shown: string, ages: number[]) { turn({ working: false, step: fell.step, shown, ages }); },
+        onDone() { settle(fell); },
+        onError() { settle(fell); },
+      }).stop;
     },
   }).stop;
 }

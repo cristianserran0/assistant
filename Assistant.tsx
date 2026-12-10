@@ -346,6 +346,7 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
   return (
     <li data-from={m.from} ref={li}>
       {hasRead && <p className="assistant-step">{'Read ' + readNames(m.read)}</p>}
+      {m.step && <p className="assistant-step">{m.step}</p>}
       {m.md !== undefined && <Markdown md={m.md} />}
       {/* the case studies the answer links to, or names: cards under it */}
       {cards.length > 0 && (
@@ -672,7 +673,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
         {/* At the limit it stays reachable and says why (its name is its
             tooltip); nothing is picked until a chip is removed. */}
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
-          aria-label={full ? 'Up to ' + PICKS + ' parts: remove one to pick another' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
+          aria-label={full ? 'Up to ' + PICKS + ' pieces of context' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
           data-pick hidden={!shell().indexed} ref={pickButton}
           onClick={(e) => {
             if (full && !picking) return;

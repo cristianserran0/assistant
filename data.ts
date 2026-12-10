@@ -17,6 +17,7 @@ export interface Message {
   see?: string[] | null;
   cards?: boolean;
   went?: Went | null;
+  step?: string;         // what the assistant did besides reading, said above the answer
   rateable?: boolean;
   rating?: 'up' | 'down';
   rated?: boolean;
