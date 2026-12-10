@@ -777,6 +777,10 @@
     left: 0;
     right: 0;
     height: var(--chat-fade);
+    /* over everything in the conversation, positioned or not: a table's
+       frame is positioned, and without this it was drawn over the top
+       fade (which comes before it in the page) and cut it */
+    z-index: var(--z-lift);
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--duration-interaction) var(--ease-standard);
@@ -822,7 +826,7 @@
 
   .assistant-jump {
     position: absolute;
-    z-index: var(--z-lift);   /* above the bottom fade */
+    z-index: var(--z-over);   /* above the bottom fade */
     bottom: var(--space-3);
     left: 50%;
     translate: -50% 0;
