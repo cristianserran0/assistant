@@ -578,10 +578,9 @@
   .assistant-table > .data-table-frame {
     flex: none;
     width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
-    /* optical alignment: the frame hangs out by its own padding and line,
-       so the first column's text starts on the answer's text line (and
-       the last column ends on it); the gutter to the panel's edge is
-       that much less */
+    /* optical alignment: the frame is set out a little past the text on
+       both sides (--table-hang), so a box and a text edge sit level by
+       eye; the gutter to the panel's edge is that much less */
     min-width: calc(100% + 2 * var(--table-hang));
     max-width: min(100cqi - 2 * (var(--chat-padding-inline) - var(--table-hang)), var(--table-max));
   }
