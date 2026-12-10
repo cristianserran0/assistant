@@ -38,6 +38,14 @@ export function stream(opts) {
     // a table row shows whole: the line being written waits until the next one starts
     if (revealed < w.length || !done) text = holdTableRow(text);
     var out = cleanTrailingMarkdown(hideIncompleteLink(text));
+    // EXPERIMENT table-row=fill: the row being written is shown as far as
+    // it has got (PART), its cells still to come as skeletons, instead of
+    // waiting to land whole. (Not the header, and not the line under it.)
+    var filling = '';
+    if (text.length < raw.length && ROW.test(lastLine(text)) && document.documentElement.getAttribute('experiment-table-row') === 'fill') {
+      var line = raw.slice(text.length).replace(/^\n/, '');
+      if (line.indexOf('\n') < 0 && !/^\s*\|?[\s:|-]*$/.test(line)) filling = '\n' + PART + cleanTrailingMarkdown(hideIncompleteLink(line));
+    }
     // A table's columns are sized by all its rows. The rows that have
     // arrived but are not shown yet go in unseen (GHOST), so the columns
     // take their final widths from the first row and do not move as the
@@ -45,6 +53,7 @@ export function stream(opts) {
     if (text.length < raw.length && ROW.test(lastLine(text))) {
       var rest = buffer.slice(text.length).split('\n'), ghosts = [];
       for (var i = 0; i < rest.length && ROW.test(rest[i]) && (i < rest.length - 1 || done); i++) ghosts.push(GHOST + rest[i]);
+      out += filling;
       if (ghosts.length) out += '\n' + ghosts.join('\n');
     }
     return out;
@@ -209,6 +218,8 @@ function holdTableRow(text) {
 function lastLine(text) { var l = text.replace(/\s+$/, '').split('\n'); return l[l.length - 1] || ''; }
 // Marks a table row that is there for the columns' widths only (shown()).
 var GHOST = '\u0000';
+// Marks a table row shown while it is still being written (experiment table-row=fill).
+var PART = '\u0001';
 function hideIncompleteLink(text) {
   return text.replace(/\[[^\]\n]*$/, '').replace(/\[[^\]\n]*\]\([^)\s]*$/, '');
 }
@@ -286,7 +297,7 @@ var streamed = null;         // the answer last drawn while streaming: { target,
 function blocksOf(md) {
   var out = [], lines = [], code = false;
   md.split('\n').forEach(function (line) {
-    var bare = line.charAt(0) === GHOST ? line.slice(1) : line;
+    var bare = line.charAt(0) === GHOST || line.charAt(0) === PART ? line.slice(1) : line;
     if (code) { lines.push(line); if (/^\s*```\s*$/.test(bare)) code = false; return; }
     if (FENCE.test(bare)) code = true;
     if (!bare.trim()) { if (lines.length) out.push(lines.join('\n')); lines = []; return; }
@@ -331,8 +342,8 @@ function drawBlock(target, md, use, icon) {
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
   md.split('\n').forEach(function (line) {
-    var ghost = line.charAt(0) === GHOST;
-    if (ghost) line = line.slice(1);
+    var ghost = line.charAt(0) === GHOST, part = line.charAt(0) === PART;
+    if (ghost || part) line = line.slice(1);
     // inside a code block, every line is code until the closing fence
     if (code) {
       if (/^\s*```\s*$/.test(line)) code = null;
@@ -400,7 +411,20 @@ function drawBlock(target, md, use, icon) {
       if (ghost) { tr.setAttribute('data-ghost', ''); tr.setAttribute('aria-hidden', 'true'); }
       // (a cell's text sits in a box of its own: in a row that is there unseen, a ghost
       // or one the filter left out, the box has no height and still gives the column its width)
-      cells(line).forEach(function (c) { cell(tr.appendChild(make('td')).appendChild(make('div')), c, icon); });
+      var written = cells(line);
+      if (part) {
+        // as far as it has got; the cells still to come are skeletons (their pulse set to the clock, as below)
+        tr.setAttribute('data-filling', '');
+        [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
+          var box = tr.appendChild(make('td')).appendChild(make('div'));
+          if (n < written.length && (written[n] || n < written.length - 1)) { cell(box, written[n], icon); return; }
+          var bar = box.appendChild(make('span', 'skeleton'));
+          bar.setAttribute('data-length', 'short'); bar.setAttribute('aria-hidden', 'true');
+          bar.textContent = '\u00a0'; bar.style.animationDelay = '-' + Math.round(performance.now()) + 'ms';
+        });
+        return;
+      }
+      written.forEach(function (c) { cell(tr.appendChild(make('td')).appendChild(make('div')), c, icon); });
       return;
     }
     var ordered = NUMBER.test(line);
@@ -423,7 +447,7 @@ function drawBlock(target, md, use, icon) {
   // table is finished (another block follows it, or the answer has ended).
   // This block is drawn again every tick, so each skeleton's pulse is set
   // to the clock (a negative delay): it carries on instead of restarting.
-  if (!use && table) {
+  if (!use && table && !table.tBodies[0].querySelector('tr[data-filling]')) {
     var body = table.tBodies[0], wait = make('tr'), phase = '-' + Math.round(performance.now()) + 'ms';
     wait.setAttribute('data-skeleton', ''); wait.setAttribute('aria-hidden', 'true');
     [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
@@ -436,8 +460,8 @@ function drawBlock(target, md, use, icon) {
   }
   // what each column is, from all its cells (see "what a cell is")
   [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
-    var rows = [].slice.call(t.tBodies[0].rows).filter(function (tr) { return !tr.hasAttribute('data-skeleton'); }), said = (t.getAttribute('data-said') || '').split(','),
-        wait = t.tBodies[0].querySelector('tr[data-skeleton]');
+    var rows = [].slice.call(t.tBodies[0].rows).filter(function (tr) { return !tr.hasAttribute('data-skeleton') && !tr.hasAttribute('data-filling'); }), said = (t.getAttribute('data-said') || '').split(','),
+        wait = t.tBodies[0].querySelector('tr[data-skeleton], tr[data-filling]');
     [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
       var tds = rows.map(function (tr) { return tr.cells[i]; }).filter(Boolean);
       // a column holding a sentence (40 characters or more in any cell) keeps a reading width (data-long),
