@@ -135,14 +135,17 @@ export function ask(text: string) {
   const chatId = state.chat.id;
   const asked: Message = { from: 'user', text: q ? [q] : [] };
   if (pasted) asked.image = pasted.thumb;
+  // What was picked or selected goes with this question and shows on it, as
+  // a screenshot does; the input starts clean. (With a screenshot it stays
+  // in the input: that question is asked once the picture has been read.)
+  if (!pasted && state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: !!p.quote }));
   sayTo(chatId, asked);
   set({ shot: null, asked: state.asked + 1 });
   if (pasted) { readShot(chatId, asked, pasted, q); return true; }
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
   streamAnswer(q, test ? config().specimens[test[1]] : undefined);
-  // Selected text went with this question and is done; parts of the page stay until removed.
-  if (state.picks.some((p) => p.quote)) set({ picks: state.picks.filter((p) => !p.quote) });
+  if (state.picks.length) set({ picks: [] });
   return true;
 }
 

@@ -414,6 +414,8 @@
   }
   .assistant-context-chip > svg { flex: none; width: var(--icon-size); height: var(--icon-size); }
   .assistant-context-chip[hidden] { display: none; }
+  /* on a sent question: the same chip without its ×, so padded at both ends */
+  .assistant-context-chip[data-sent] { padding-inline-end: var(--space-2); }
   /* selected text: a line of it, as long as the input is wide */
   .assistant-context-chip[data-quote] { min-width: 0; }
   .assistant-context-chip [data-context-name] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

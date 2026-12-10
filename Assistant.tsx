@@ -376,6 +376,17 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
         </ul>
       )}
       {m.image && <img className="assistant-shot" src={m.image} alt="Pasted screenshot" />}
+      {m.context && m.context.length > 0 && (
+        <p className="assistant-context">
+          {m.context.map((c, i) => (
+            <span className="assistant-context-chip" key={i} data-quote={c.quote ? '' : undefined} data-sent="">
+              {c.quote ? <Star className="icon" /> : <Icon name="target" />}
+              <span className="assistant-context-label">Sent with this question: </span>
+              <span data-context-name>{c.label}</span>
+            </span>
+          ))}
+        </p>
+      )}
       {(m.text || []).map((t, i) => (m.from === 'user' ? <Inline key={i} text={t} /> : <p key={i}>{t}</p>))}
       {m.links && <ul className="assistant-links">{m.links.map((l) => <li key={l[1]}><a href={l[1]}>{l[0]}</a></li>)}</ul>}
       {m.suggestions && m.suggestions.length > 0 && (
