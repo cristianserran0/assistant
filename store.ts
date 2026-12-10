@@ -31,7 +31,7 @@ export interface Turn { step: string; doing: Doing; working: boolean; shown: str
 export interface Shot { data: string; thumb: string }
 /** A part of the page: its section's heading ("intro": the top), the part's own name if it is inside one, and what the chip says. */
 /** …or text the visitor selected, on the page or in an answer (`quote`): then heading and part are empty. */
-export interface Pick { heading: string; part: string; label: string; quote?: string }
+export interface Pick { heading: string; part: string; label: string; quote?: string; kind?: 'selection' | 'answer' | 'control' | 'part' }
 export interface State {
   chats: Chat[];
   chat: Chat;
@@ -121,11 +121,13 @@ function history() {
 // Pages the assistant has no index of send none (the shell says which).
 function pageContext() {
   const shell = window.AssistantShell;
-  if (!shell.indexed) return null;
+  // what goes as its own text: a selection, an earlier answer, a control, a part of a page with no index
+  const quotes = state.picks.filter((p) => p.quote).map((p) => ({ kind: p.kind || 'selection', text: p.quote }));
+  if (!shell.indexed) return quotes.length ? { quotes } : null;
   return {
     ...shell.lookingAt(),
     picks: state.picks.filter((p) => !p.quote).map(({ heading, part }) => ({ heading, part })),
-    quotes: state.picks.filter((p) => p.quote).map((p) => p.quote),
+    quotes,
   };
 }
 
@@ -138,7 +140,7 @@ export function ask(text: string) {
   // What was picked or selected goes with this question and shows on it, as
   // a screenshot does; the input starts clean. (With a screenshot it stays
   // in the input: that question is asked once the picture has been read.)
-  if (!pasted && state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: !!p.quote }));
+  if (!pasted && state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, quote: p.kind === 'selection' }));
   sayTo(chatId, asked);
   set({ shot: null, asked: state.asked + 1 });
   if (pasted) { readShot(chatId, asked, pasted, q); return true; }

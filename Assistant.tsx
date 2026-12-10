@@ -379,7 +379,7 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
       {m.context && m.context.length > 0 && (
         <p className="assistant-context">
           {m.context.map((c, i) => (
-            <span className="assistant-context-chip" key={i} data-quote={c.quote ? '' : undefined} data-sent="">
+            <span className="assistant-context-chip" key={i} data-quote="" data-sent="">
               {c.quote ? <Star className="icon" /> : <Icon name="target" />}
               <span className="assistant-context-label">Sent with this question: </span>
               <span data-context-name>{c.label}</span>
@@ -595,7 +595,7 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
     <p className="assistant-context" hidden={!picks.length}>
       {picks.map((p) => (
         <span className="assistant-context-chip" key={p.heading + '|' + p.part + '|' + (p.quote || '')} data-quote={p.quote ? '' : undefined}>
-          {p.quote ? <Star className="icon" /> : <Icon name="target" />}
+          {p.kind === 'selection' ? <Star className="icon" /> : <Icon name="target" />}
           <span className="assistant-context-label">Sent with your question: </span>
           <span data-context-name>{p.label}</span>
           <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}
@@ -622,7 +622,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   // Selected text, from the selection's menu (the shell): one more chip.
   useEffect(() => {
     const s = shell();
-    s.onQuote = (quote: string) => { addPick({ heading: '', part: '', label: quote, quote }); focus(); };
+    s.onQuote = (quote: string) => { addPick({ heading: '', part: '', label: quote, quote, kind: 'selection' }); focus(); };
     s.canQuote = () => room.current;
     s.quoteFull = 'Up to ' + PICKS + ' pieces of context';
     return () => { s.onQuote = s.canQuote = undefined; };
@@ -708,7 +708,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
             tooltip); nothing is picked until a chip is removed. */}
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
           aria-label={full ? 'Up to ' + PICKS + ' pieces of context' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
-          data-pick hidden={!shell().indexed} ref={pickButton}
+          data-pick ref={pickButton}
           onClick={(e) => {
             if (full && !picking) return;
             setPicking(!picking);

@@ -423,7 +423,8 @@
   /* Picking (the target button, assistant-shell.js): the page's parts can
      be pressed, and the one pointed at is outlined as a focused control
      is. Not on phones, where the panel covers the page. */
-  :root[picking] main :is(header, section, article, figure) { cursor: crosshair; user-select: none; }   /* Shift + click picks several: it must not select text */
+  :root[picking] main :is(header, section, article, figure),
+  :root[picking] :is(button, a, summary, .assistant-log li) { cursor: crosshair; user-select: none; }   /* Shift + click picks several: it must not select text */
   [data-pick-over] { outline: var(--border-accent) solid var(--mark); outline-offset: var(--focus-offset); }
   [data-pick][hidden] { display: none; }
   @media (max-width: 663px) {
