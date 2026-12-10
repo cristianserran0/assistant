@@ -237,6 +237,14 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page:
     .catch((err) => {
       end();
       if (err && err.name === 'AbortError') return;
+      // The picture could not be read. A question that came with it is still
+      // asked, with the rest of its context, after saying so: one message
+      // from the visitor gets one answer. A picture alone has nothing to ask.
+      if (q) {
+        sayTo(chatId, { from: 'assistant', offline: true, text: ['I couldn’t read the screenshot just now, so this answer is without it.'] });
+        streamAnswer(q, undefined, page);
+        return;
+      }
       sayTo(chatId, { from: 'assistant', offline: true, text: ['I couldn’t read the screenshot just now. You can paste its text instead.'] });
       set({ settled: state.settled + 1 });
     });
