@@ -38,13 +38,16 @@ export function stream(opts) {
     // a table row shows whole: the line being written waits until the next one starts
     if (revealed < w.length || !done) text = holdTableRow(text);
     var out = cleanTrailingMarkdown(hideIncompleteLink(text));
-    // EXPERIMENT table-row=fill: the row being written is shown as far as
-    // it has got (PART), its cells still to come as skeletons, instead of
-    // waiting to land whole. (Not the header, and not the line under it.)
-    var filling = '';
-    if (text.length < raw.length && ROW.test(lastLine(text)) && document.documentElement.getAttribute('experiment-table-row') === 'fill') {
-      var line = raw.slice(text.length).replace(/^\n/, '');
-      if (line.indexOf('\n') < 0 && !/^\s*\|?[\s:|-]*$/.test(line)) filling = '\n' + PART + cleanTrailingMarkdown(hideIncompleteLink(line));
+    // A TABLE'S ROW FILLS AS IT IS WRITTEN: the row being written is shown
+    // as far as it has got (PART), its cells still to come as skeletons.
+    // (Not the header, and not the line under it.) Where the whole row has
+    // already arrived it goes along (after SEP), so the row has its final
+    // size from its first word.
+    var filling = '', line = '';
+    if (text.length < raw.length && ROW.test(lastLine(text))) {
+      line = raw.slice(text.length).replace(/^\n/, '');
+      if (line.indexOf('\n') >= 0) line = '';
+      else line = cleanTrailingMarkdown(hideIncompleteLink(line));
     }
     // A table's columns are sized by all its rows. The rows that have
     // arrived but are not shown yet go in unseen (GHOST), so the columns
@@ -60,6 +63,10 @@ export function stream(opts) {
         for (var i = 0; i < rest.length && ROW.test(rest[i]) && (i < rest.length - 1 || done); i++) ghosts.push(GHOST + rest[i]);
         over = done || i < rest.length - 1 || (!!rest[i] && !/^\s*\|/.test(rest[i]));
       }
+      // (under the header, the line being held is the one that divides: the row after it is the next)
+      var next = ghosts.length && DIVIDER.test(ghosts[0].slice(1)) ? ghosts[1] : ghosts[0], whole = next ? next.slice(1) : '';
+      if (next !== ghosts[0]) line = '';
+      if (whole || (line && !/^\s*\|?[\s:|-]*$/.test(line))) filling = '\n' + PART + (whole && /^\s*\|?\s*$/.test(line) ? '' : line) + SEP + whole;
       out += filling;
       if (ghosts.length) out += '\n' + ghosts.join('\n');
       else if (over) out += '\n' + LAST;
@@ -226,8 +233,8 @@ function holdTableRow(text) {
 function lastLine(text) { var l = text.replace(/\s+$/, '').split('\n'); return l[l.length - 1] || ''; }
 // Marks a table row that is there for the columns' widths only (shown()).
 var GHOST = '\u0000';
-// Marks a table row shown while it is still being written (experiment table-row=fill).
-var PART = '\u0001';
+// Marks a table row shown while it is still being written; after SEP, the whole row where it has arrived.
+var PART = '\u0001', SEP = '\u0003';
 // A line after a table's rows: no more rows are coming (shown()).
 var LAST = '\u0002';
 function hideIncompleteLink(text) {
@@ -288,6 +295,58 @@ var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\
     RULE = /^\s*([-*_])(\s*\1){2,}\s*$/, QUOTE = /^\s*>\s?(.*)$/, HEADING = /^\s*(#{1,6})\s+(.*)$/,
     ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 function make(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+// THE ROWS BEING WRITTEN, MADE SEAMLESS. After the columns are known, each
+// cell of a table still being written is dressed for how far it has got
+// (data-got): what is not written yet is there unseen, holding the cell's
+// final size; a cell not reached wears a skeleton; and what changes fades:
+// a row's skeletons in, a cell's skeleton out as its words or mark come in.
+// The block is drawn again every tick, so when each thing first showed is
+// remembered (memo) and every animation is set to its age (a negative
+// delay): it carries on instead of restarting. The skeletons' pulse is set
+// to the clock for the same reason.
+function veil(table, memo) {
+  var now = performance.now(), r = -1;
+  function age(key) { if (!memo[key]) memo[key] = now; return now - memo[key]; }
+  function bar(box, n, state, old) {
+    var w = box.appendChild(make('span')), b = w.appendChild(make('span', 'skeleton'));
+    w.setAttribute('data-wait', state); w.setAttribute('aria-hidden', 'true');
+    if (state) w.style.animationDelay = (-old) + 'ms';
+    if (n) b.setAttribute('data-length', 'short');
+    b.textContent = '\u00a0'; b.style.animationDelay = '-' + Math.round(now) + 'ms';
+  }
+  [].forEach.call(table.tBodies[0].rows, function (tr) {
+    if (tr.hasAttribute('data-ghost')) return;
+    r++;
+    var born = tr.hasAttribute('data-skeleton') || tr.hasAttribute('data-filling') ? age('row' + r) : FADE_MS;
+    [].forEach.call(tr.cells, function (td, n) {
+      var box = td.firstElementChild, got = td.getAttribute('data-got'), key = r + ':' + n;
+      if (!box) return;
+      if (got === 'no') { memo[key + 'w'] = true; box.setAttribute('data-unseen', ''); bar(box, n, born < FADE_MS ? 'in' : '', born); return; }
+      if (got && got !== 'all') unseeAfter(box, +got);
+      if (!memo[key + 'w']) return;                 // it never wore a skeleton: nothing to cross-fade
+      var old = age(key);
+      if (old >= FADE_MS) return;
+      if (box.hasAttribute('data-mark')) [].forEach.call(box.children, function (x) { x.setAttribute('data-arriving', ''); x.style.animationDelay = (-old) + 'ms'; });
+      bar(box, n, 'out', old);
+    });
+  });
+}
+// A cell's words after the first `count` are there unseen.
+function unseeAfter(box, count) {
+  var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [], seen = 0;
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  nodes.forEach(function (node) {
+    var parts = node.nodeValue.split(/(\s+)/), keep = '', rest = '';
+    parts.forEach(function (part) {
+      if (/\S/.test(part)) seen++;
+      if (seen > count) rest += part; else keep += part;
+    });
+    if (!rest) return;
+    var hid = make('span'); hid.setAttribute('data-unseen', ''); hid.textContent = rest;
+    node.parentNode.insertBefore(hid, node.nextSibling);
+    node.nodeValue = keep;
+  });
+}
 function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
 // WHAT IS DRAWN IS KEPT. An answer is a run of blocks, set apart by empty
 // lines (a paragraph, a list, a table, a code block). A streaming answer
@@ -322,7 +381,7 @@ function finish(block, icon) {
     if (node.nodeType !== 1) return;
     [].forEach.call(node.querySelectorAll('.data-table-frame'), function (frame) {
       // the row still to come goes with the writing (this block is kept, not drawn again)
-      [].forEach.call(frame.querySelectorAll('tr[data-skeleton]'), function (tr) { tr.parentNode.removeChild(tr); });
+      [].forEach.call(frame.querySelectorAll('tr[data-skeleton], [data-wait]'), function (x) { x.parentNode.removeChild(x); });
       [].forEach.call(frame.querySelectorAll('table[aria-busy]'), function (t) { t.removeAttribute('aria-busy'); });
       [].forEach.call(frame.querySelectorAll('th button'), function (b) { b.disabled = false; });
       useTable(frame, icon);
@@ -337,9 +396,10 @@ export function renderMarkdown(target, md, opts) {
   var list = blocksOf(md), blocks = list.map(function (src, i) {
     var done = use || i < list.length - 1, old = before[i];
     if (old && old.src === src) { before[i] = null; if (done && !old.done) finish(old, icon); return old; }
-    var box = make('div');
-    drawBlock(box, src, done, icon);
-    return { src: src, done: done, nodes: [].slice.call(box.childNodes) };
+    // (memo: what a block being written remembers from one drawing to the next -- when things first showed)
+    var box = make('div'), memo = (old && old.memo) || {};
+    drawBlock(box, src, done, icon, memo);
+    return { src: src, done: done, memo: memo, nodes: [].slice.call(box.childNodes) };
   });
   before.forEach(function (old) { if (old) old.nodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); });
   var at = target.firstChild;
@@ -350,7 +410,8 @@ export function renderMarkdown(target, md, opts) {
   drawn.set(target, blocks);
   if (!use) streamed = { target: target, blocks: blocks };
 }
-function drawBlock(target, md, use, icon) {
+function drawBlock(target, md, use, icon, memo) {
+  memo = memo || {};
   var tables = [];
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
@@ -387,8 +448,8 @@ function drawBlock(target, md, use, icon) {
       renderInline(qp, q[1]);
       return;
     }
-    if (ROW.test(line)) {
-      if (DIVIDER.test(line)) {            // the line under the header row; it may say how a column lines up (---: or :---)
+    if ((part && table) || ROW.test(line)) {     // (a row being written may have nothing of its own yet: PART, then SEP)
+      if (!part && DIVIDER.test(line)) {            // the line under the header row; it may say how a column lines up (---: or :---)
         if (table) table.setAttribute('data-said', cells(line).map(function (c) { return /^:-+:$/.test(c) ? '' : /:$/.test(c) ? 'e' : /^:/.test(c) ? 's' : ''; }).join(','));
         return;
       }
@@ -425,19 +486,28 @@ function drawBlock(target, md, use, icon) {
       if (ghost) { tr.setAttribute('data-ghost', ''); tr.setAttribute('aria-hidden', 'true'); }
       // (a cell's text sits in a box of its own: in a row that is there unseen, a ghost
       // or one the filter left out, the box has no height and still gives the column its width)
-      var written = cells(line);
       if (part) {
-        // as far as it has got; the cells still to come are skeletons (their pulse set to the clock, as below)
+        // each cell says how far it has got (veil() below hides the rest and puts the skeletons):
+        // 'no' not reached, a number of words shown so far, or 'all'
+        var bits = line.split(SEP), written = bits[0].trim() ? cells(bits[0]) : [], whole = bits[1] ? cells(bits[1]) : null;
         tr.setAttribute('data-filling', '');
+        if (whole) tr.setAttribute('data-whole', '');
         [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
-          var box = tr.appendChild(make('td')).appendChild(make('div'));
-          if (n < written.length && (written[n] || n < written.length - 1)) { cell(box, written[n], icon); return; }
-          var bar = box.appendChild(make('span', 'skeleton'));
-          bar.setAttribute('data-length', 'short'); bar.setAttribute('aria-hidden', 'true');
-          bar.textContent = '\u00a0'; bar.style.animationDelay = '-' + Math.round(performance.now()) + 'ms';
+          var td = tr.appendChild(make('td')), box = td.appendChild(make('div'));
+          var reached = n < written.length && (!!written[n] || n < written.length - 1), got = 'all';
+          if (!reached) got = 'no';
+          else if (whole && n === written.length - 1) {
+            var try_ = make('div'); cell(try_, written[n], icon);
+            if (!try_.hasAttribute('data-mark')) got = String((try_.textContent.match(/\S+/g) || []).length);
+          }
+          td.setAttribute('data-got', got);
+          if (whole) cell(box, whole[n] || '', icon);
+          else if (reached) cell(box, written[n], icon);
+          else box.textContent = '\u00a0';
         });
         return;
       }
+      var written = cells(line);
       written.forEach(function (c) { cell(tr.appendChild(make('td')).appendChild(make('div')), c, icon); });
       return;
     }
@@ -463,20 +533,20 @@ function drawBlock(target, md, use, icon) {
   // This block is drawn again every tick, so each skeleton's pulse is set
   // to the clock (a negative delay): it carries on instead of restarting.
   if (!use && table && !table.hasAttribute('data-last') && !table.tBodies[0].querySelector('tr[data-filling]')) {
-    var body = table.tBodies[0], wait = make('tr'), phase = '-' + Math.round(performance.now()) + 'ms';
+    var body = table.tBodies[0], wait = make('tr');
     wait.setAttribute('data-skeleton', ''); wait.setAttribute('aria-hidden', 'true');
-    [].forEach.call(table.tHead.rows[0].cells, function (th, n) {
-      var bar = wait.appendChild(make('td')).appendChild(make('div')).appendChild(make('span', 'skeleton'));
-      if (n) bar.setAttribute('data-length', 'short');
-      bar.textContent = '\u00a0'; bar.style.animationDelay = phase;
+    [].forEach.call(table.tHead.rows[0].cells, function () {
+      var td = wait.appendChild(make('td')); td.setAttribute('data-got', 'no');
+      td.appendChild(make('div')).textContent = '\u00a0';
     });
     body.insertBefore(wait, body.querySelector('tr[data-ghost]'));
     table.setAttribute('aria-busy', 'true');
   }
+  var veiled = use ? null : table;
   // what each column is, from all its cells (see "what a cell is")
   [].forEach.call(target.querySelectorAll('.data-table'), function (t) {
-    var rows = [].slice.call(t.tBodies[0].rows).filter(function (tr) { return !tr.hasAttribute('data-skeleton') && !tr.hasAttribute('data-filling'); }), said = (t.getAttribute('data-said') || '').split(','),
-        wait = t.tBodies[0].querySelector('tr[data-skeleton], tr[data-filling]');
+    var rows = [].slice.call(t.tBodies[0].rows).filter(function (tr) { return !tr.hasAttribute('data-skeleton') && (!tr.hasAttribute('data-filling') || tr.hasAttribute('data-whole')); }), said = (t.getAttribute('data-said') || '').split(','),
+        wait = t.tBodies[0].querySelector('tr[data-skeleton], tr[data-filling]:not([data-whole])');
     [].forEach.call(t.tHead.rows[0].cells, function (th, i) {
       var tds = rows.map(function (tr) { return tr.cells[i]; }).filter(Boolean);
       // a column holding a sentence (40 characters or more in any cell) keeps a reading width (data-long),
@@ -495,6 +565,7 @@ function drawBlock(target, md, use, icon) {
       if (wait && wait.cells[i]) wait.cells[i].setAttribute('data-number', '');
     });
   });
+  if (veiled) veil(veiled, memo);
   tables.forEach(function (frame) { useTable(frame, icon); });
 }
 
@@ -650,7 +721,7 @@ export function fadeNewest(root, ageList) {
   var nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     var n = walk.currentNode;
-    if (/\S/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('[data-ghost]'))) nodes.push(n);
+    if (/\S/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('[data-ghost], [data-unseen], [data-wait]'))) nodes.push(n);
   }
   var at = 0;
   nodes.forEach(function (node) {
