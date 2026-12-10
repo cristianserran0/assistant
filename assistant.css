@@ -425,7 +425,20 @@
      is. Not on phones, where the panel covers the page. */
   :root[picking] main :is(header, section, article, figure),
   :root[picking] :is(button, a, summary, .assistant-log li) { cursor: crosshair; user-select: none; }   /* Shift + click picks several: it must not select text */
-  [data-pick-over] { outline: var(--border-accent) solid var(--mark); outline-offset: var(--focus-offset); }
+  /* What can be pointed at carries the indicator unseen, so it fades in
+     and out as the pointer moves: a rounded line a little clear of the
+     part, and a faint tint of the accent over it (tokens/components.css). */
+  :root[picking] :is(main :is(header, section, article, figure), button, a, summary, .assistant-log li) {
+    outline: var(--border-accent) solid transparent;
+    outline-offset: var(--pick-offset);
+    transition: outline-color var(--duration-interaction) var(--ease-standard), box-shadow var(--duration-interaction) var(--ease-standard);
+  }
+  :root[picking] :is(main :is(header, section, article, figure), button, a, summary, .assistant-log li)[data-pick-over] {
+    outline-color: var(--mark);
+    box-shadow: var(--pick-tint);
+  }
+  /* a part of the page or an answer takes the indicator's corners; a control keeps its own shape */
+  :root[picking] :is(main :is(header, section, article, figure), .assistant-log li) { border-radius: var(--pick-radius); }
   [data-pick][hidden] { display: none; }
   @media (max-width: 663px) {
     [data-pick] { display: none; }

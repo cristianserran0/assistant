@@ -380,7 +380,7 @@ function MessageItem({ m, onRated }: { m: Message; onRated: (r: Rated) => void }
         <p className="assistant-context">
           {m.context.map((c, i) => (
             <span className="assistant-context-chip" key={i} data-quote="" data-sent="">
-              {c.quote ? <Star className="icon" /> : <Icon name="target" />}
+              {c.quote ? <Icon name="text-ask" /> : <Icon name="target" />}
               <span className="assistant-context-label">Sent with this question: </span>
               <span data-context-name>{c.label}</span>
             </span>
@@ -595,7 +595,7 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
     <p className="assistant-context" hidden={!picks.length}>
       {picks.map((p) => (
         <span className="assistant-context-chip" key={p.heading + '|' + p.part + '|' + (p.quote || '')} data-quote={p.quote ? '' : undefined}>
-          {p.kind === 'selection' ? <Star className="icon" /> : <Icon name="target" />}
+          {p.kind === 'selection' ? <Icon name="text-ask" /> : <Icon name="target" />}
           <span className="assistant-context-label">Sent with your question: </span>
           <span data-context-name>{p.label}</span>
           <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}
