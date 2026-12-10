@@ -220,10 +220,12 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string) {
 // ---- the input's extras ----
 export function attach(shot: Shot | null) { set({ shot }); }
 export const PICKS = 5;   // the most parts of the page one question carries
+/** Takes a part, unless it is there already or the limit is reached:
+    nothing is dropped to make room. True while there is room for more. */
 export function addPick(p: Pick) {
   const same = (x: Pick) => x.heading === p.heading && x.part === p.part;
-  if (state.picks.some(same)) return;
-  set({ picks: [...state.picks, p].slice(-PICKS) });
+  if (!state.picks.some(same) && state.picks.length < PICKS) set({ picks: [...state.picks, p] });
+  return state.picks.length < PICKS;
 }
 export function removePick(p: Pick) { set({ picks: state.picks.filter((x) => x !== p) }); }
 

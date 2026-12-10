@@ -15,7 +15,7 @@ import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, readNames, here, type Message } from './data';
 import {
-  LIMIT, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, sendFeedback,
+  LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, sendFeedback,
   session, stop, store, titleOf, toggleKeep, useAssistant, type State, type Turn,
 } from './store';
 
@@ -587,6 +587,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   const [value, setValue] = useState(() => view().draft || '');
   const [dropping, setDropping] = useState(false);
   const [picking, setPicking] = useState(false);
+  const full = state.picks.length >= PICKS;
   const pickButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const draft = useRef(value); draft.current = value;
@@ -668,13 +669,18 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
         <input type="file" accept="image/png, image/jpeg, image/webp" hidden data-attach-file ref={picker}
           onChange={(e) => { take(e.target.files && e.target.files[0], focus); e.target.value = ''; }} />
         {/* Point at a part of the page, to ask about it (the shell runs the picking). */}
-        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start" aria-label="Pick from the page" aria-pressed={picking}
+        {/* At the limit it stays reachable and says why (its name is its
+            tooltip); nothing is picked until a chip is removed. */}
+        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
+          aria-label={full ? 'Up to ' + PICKS + ' parts: remove one to pick another' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
           data-pick hidden={!shell().indexed} ref={pickButton}
           onClick={(e) => {
+            if (full && !picking) return;
             setPicking(!picking);
             shell().pick((found: State['picks'][number] | null, how?: string) => {
-              if (found) addPick(found);
-              if (how === 'more') return;   // picked with Shift held: the picking goes on
+              const room = found ? addPick(found) : true;
+              // picked with Shift held: the picking goes on, until the last one that fits
+              if (how === 'more') { if (!room) shell().pick(() => {}); return; }
               setPicking(false);
               if (found) focus(); else if (how === 'escape') pickButton.current?.focus();
             }, e.detail === 0);
