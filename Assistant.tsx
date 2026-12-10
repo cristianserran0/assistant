@@ -56,7 +56,7 @@ function Markdown({ md }: { md: string }) {
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    renderMarkdown(node, md);
+    renderMarkdown(node, md, true);   // finished: its tables can be sorted and filtered
   }, [md]);
   return <div className="assistant-md" ref={ref} />;
 }

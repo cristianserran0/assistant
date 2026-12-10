@@ -268,8 +268,11 @@ var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\
     ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 function make(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
 function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
-export function renderMarkdown(target, md) {
+// (use: the answer is finished, so its tables can be sorted and filtered;
+// while it streams they show the same controls, not yet available)
+export function renderMarkdown(target, md, use) {
   target.textContent = '';
+  var tables = [];
   var p = null, list = null, listOrdered = false, quote = null, qp = null, table = null, code = null;
   function end() { p = null; list = null; quote = null; qp = null; table = null; }
   md.split('\n').forEach(function (line) {
@@ -310,20 +313,30 @@ export function renderMarkdown(target, md) {
         end();
         // the system's data table in its frame (data-table.css), placed by .assistant-table
         var place = make('div', 'assistant-table'), frame = place.appendChild(make('div', 'data-table-frame')),
+            tools = frame.appendChild(make('div', 'data-table-tools')), find = tools.appendChild(make('input', 'data-table-search')),
             scroll = frame.appendChild(make('div', 'data-table-scroll'));
+        find.type = 'search'; find.placeholder = 'Filter'; find.setAttribute('aria-label', 'Filter rows'); find.disabled = !use;
         scroll.tabIndex = 0;
         table = scroll.appendChild(make('table', 'data-table'));
         target.appendChild(place);
         watchTable(frame, table);
+        if (use) tables.push(frame);
         var row = table.appendChild(make('thead')).appendChild(make('tr'));
-        cells(line).forEach(function (c) { renderInline(row.appendChild(make('th')), c); });
+        // a header sorts by its column: a button, with room kept for its arrow
+        cells(line).forEach(function (c) {
+          var th = row.appendChild(make('th')), b = th.appendChild(make('button'));
+          th.scope = 'col'; b.type = 'button'; b.disabled = !use;
+          renderInline(b, c);
+          b.appendChild(make('span')).setAttribute('aria-hidden', 'true');
+        });
         table.appendChild(make('tbody'));
         return;
       }
       var tr = table.tBodies[0].appendChild(make('tr'));
       if (ghost) { tr.setAttribute('data-ghost', ''); tr.setAttribute('aria-hidden', 'true'); }
-      // (a ghost's text sits in a box of no height: it still gives the column its width)
-      cells(line).forEach(function (c) { var td = tr.appendChild(make('td')); renderInline(ghost ? td.appendChild(make('div')) : td, c); });
+      // (a cell's text sits in a box of its own: in a row that is there unseen, a ghost
+      // or one the filter left out, the box has no height and still gives the column its width)
+      cells(line).forEach(function (c) { renderInline(tr.appendChild(make('td')).appendChild(make('div')), c); });
       return;
     }
     var ordered = NUMBER.test(line);
@@ -341,6 +354,7 @@ export function renderMarkdown(target, md) {
     else p = target.appendChild(make('p'));
     renderInline(p, line);
   });
+  tables.forEach(useTable);
 }
 
 // Where a table stands in its frame, said on the frame for its styles
@@ -352,7 +366,7 @@ export function renderMarkdown(target, md) {
 // lets go of a table once it has left the page.
 function flag(node, name, on) { if (on) node.setAttribute(name, ''); else node.removeAttribute(name); }
 function measureTable(frame) {
-  var scroll = frame.firstElementChild, first = scroll && scroll.querySelector('th');
+  var scroll = frame.querySelector('.data-table-scroll'), first = scroll && scroll.querySelector('th');
   if (!scroll || !first) return;
   var room = scroll.scrollWidth - scroll.clientWidth, at = Math.abs(scroll.scrollLeft);
   var share = parseFloat(getComputedStyle(frame).getPropertyValue('--table-hold-share')) || 0;
@@ -369,9 +383,52 @@ var tableSizes = typeof ResizeObserver === 'function' ? new ResizeObserver(funct
   });
 }) : null;
 function watchTable(frame, table) {
-  var scroll = frame.firstElementChild;
+  var scroll = frame.querySelector('.data-table-scroll');
   scroll.addEventListener('scroll', function () { measureTable(frame); }, { passive: true });
   if (tableSizes) { tableSizes.observe(scroll); tableSizes.observe(table); }
+}
+
+// A finished table is used like any table: a header sorts by its column
+// (ascending, descending, then the order it was written in), and the
+// field above it keeps the rows that hold what is typed. Numbers sort as
+// numbers. A row left out stays in the table unseen, after the others, so
+// the columns keep their widths.
+var NUM = /^[-+]?\d[\d.,]*\s*%?$/;
+function useTable(frame) {
+  var table = frame.querySelector('table'), body = table.tBodies[0], find = frame.querySelector('.data-table-search'),
+      heads = [].slice.call(table.tHead.rows[0].cells), rows = [].slice.call(body.rows), col = -1, dir = 0;
+  var none = make('tr', 'data-table-none'), noneCell = none.appendChild(make('td'));
+  noneCell.colSpan = heads.length; noneCell.appendChild(make('div')).textContent = 'No rows match';
+  function text(tr) { return tr.cells[col] ? tr.cells[col].textContent.trim() : ''; }
+  function draw() {
+    var q = find.value.trim().toLowerCase(), list = rows.slice(), kept = [], left = [];
+    if (dir) list.sort(function (a, b) {
+      var x = text(a), y = text(b);
+      if (NUM.test(x) && NUM.test(y)) return (parseFloat(x.replace(/,/g, '')) - parseFloat(y.replace(/,/g, ''))) * dir;
+      return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    });
+    list.forEach(function (tr) {
+      var hit = !q || tr.textContent.toLowerCase().indexOf(q) >= 0;
+      flag(tr, 'data-ghost', !hit);
+      if (hit) tr.removeAttribute('aria-hidden'); else tr.setAttribute('aria-hidden', 'true');
+      (hit ? kept : left).push(tr);
+    });
+    if (none.parentNode) body.removeChild(none);
+    kept.concat(kept.length ? [] : [none], left).forEach(function (tr) { body.appendChild(tr); });
+    heads.forEach(function (th, i) {
+      if (i === col && dir) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
+      if (i === col && dir) th.querySelector('span[aria-hidden]').textContent = dir > 0 ? '↑' : '↓';
+    });
+    measureTable(frame);
+  }
+  heads.forEach(function (th, i) {
+    th.querySelector('span[aria-hidden]').textContent = '↑';   // unseen until sorted: the room it will take
+    th.querySelector('button').addEventListener('click', function () {
+      if (col !== i) { col = i; dir = 1; } else dir = dir === 1 ? -1 : dir === -1 ? 0 : 1;
+      draw();
+    });
+  });
+  find.addEventListener('input', draw);
 }
 
 // The newest words fade in. Every tick re-renders the whole prefix, so
