@@ -876,6 +876,7 @@
     border-bottom: var(--border-hairline) solid var(--border-subtle);
   }
   .assistant-chats ul span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
