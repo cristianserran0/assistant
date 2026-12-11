@@ -214,11 +214,11 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
           <Icon name="chevron-down" />
         </button>
       </h2>
-      <div className="guide-menu assistant-chats" id="assistant-chats" popover="auto" ref={chatsMenu}>
-        <ul data-chat-list ref={list}>
+      <div className="dropdown assistant-chats" id="assistant-chats" popover="auto" ref={chatsMenu}>
+        <ul className="menu" data-chat-list ref={list}>
           {chats.map((c) => (
             <li key={c.id}>
-              <button type="button" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
+              <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
                 onClick={(e) => {
                   if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
                   hide(chatsMenu.current); if (c.id !== chat.id) openChat(c);
@@ -228,7 +228,7 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
             </li>
           ))}
         </ul>
-        <button type="button" data-chat-new hidden={!chat.messages.length} ref={fresh}
+        <button type="button" className="menu-item" data-chat-new hidden={!chat.messages.length} ref={fresh}
           onKeyDown={(e) => { const last = list.current && list.current.lastElementChild; if (e.key === 'ArrowUp' && last) { e.preventDefault(); (last.firstChild as HTMLElement).focus(); } }}
           onClick={() => { hide(chatsMenu.current); newChat(); focusInput(); }}>
           <Icon name="add" /><span>New chat</span>
@@ -241,10 +241,14 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
         <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="guide-menu" aria-label="More options" ref={more}>
           <Icon name="more" filled />
         </button>
-        <div className="guide-menu" id="guide-menu" popover="auto" ref={moreMenu}>
-          <button type="button" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><span>Keep this chat</span><small>for your next visit</small></button>
-          <button type="button" data-assistant-clear disabled={!chat.messages.length}
-            onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><span>Clear chat</span></button>
+        {/* More options, for the open chat. A dropdown (the design system's). */}
+        <div className="dropdown" id="guide-menu" popover="auto" ref={moreMenu}>
+          <ul className="menu">
+            <li><button type="button" className="menu-item" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span></button></li>
+            <li className="menu-separator" role="separator" />
+            <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear disabled={!chat.messages.length}
+              onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat</span></button></li>
+          </ul>
         </div>
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
           ref={close} onClick={() => shell().setOpen(false)}>

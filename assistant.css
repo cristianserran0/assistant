@@ -854,47 +854,12 @@
   .assistant-jump:active { background-image: linear-gradient(var(--state-pressed), var(--state-pressed)); }
 }
 
-/* ---- More options (the ⋯ menu in the guide's header) ---- */
+/* ---- the header's two dropdowns: the chats, and More options ----
+   Both are the design system's dropdown with its menu items (ds:
+   dropdown.css, menu-item.css); the app places each under its button.
+   Here only what is the chats' own. */
 @layer components {
-  .guide-menu {
-    position: fixed;
-    inset: auto;
-    width: var(--display-width);
-    margin: 0;
-    padding: var(--space-2);
-    border: var(--border-hairline) solid var(--border-subtle);
-    border-radius: var(--radius-around-2);
-    background: var(--bg-overlay);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-overlay);
-  }
-  .guide-menu button {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-content: center;
-    align-items: baseline;
-    column-gap: var(--space-2);
-    width: 100%;
-    min-height: var(--control-sm);   /* a control's height: 40px on touch screens */
-    padding: var(--space-2);
-    border: none;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--text-primary);
-    text-align: left;
-    cursor: pointer;
-  }
-  .guide-menu button span {
-    font: var(--type-control);        /* a menu row's label, as in every menu: 16px on touch */
-    letter-spacing: var(--type-ui-tracking);
-  }
-  .guide-menu button small {
-    grid-column: 1;
-    font: var(--type-caption);
-    letter-spacing: var(--type-caption-tracking);
-    color: var(--text-tertiary);
-  }
-  /* the list of chats: the open one checked; New chat last, under a line,
+  /* the list of chats: the open one marked as any chosen item; New chat last, under a line,
      and not there at all while the open chat is new itself */
   .assistant-chats ul {
     max-height: var(--chat-list-max);
@@ -915,12 +880,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .guide-menu [data-chat-new] {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .guide-menu [data-chat-new][hidden] { display: none; }
   /* Arranging: the chat being dragged is lifted (the active shadow, and in
      dark mode a level lighter); the others glide aside (src/assistant/). */
   .assistant-chats li { border-radius: var(--radius-md); }
@@ -942,20 +901,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .guide-menu [data-chat-new] svg { width: var(--icon-size); height: var(--icon-size); }
-  /* the chosen one: a check in the accent, on the right */
-  .guide-menu [aria-current="true"]::after,
-  .guide-menu [aria-pressed="true"]::after {
-    content: "✓";
-    grid-column: 2;
-    grid-row: 1;
-    color: var(--mark);
-    font: var(--type-label-small);
-  }
-  @media (hover: hover) {
-    .guide-menu button:hover:not(:disabled) { background: var(--state-hovered-tint); }
-  }
-  .guide-menu button:active:not(:disabled) { background: var(--state-pressed-tint); }
 }
 
 /* When the assistant is wide (640px and up, by its own width) and nothing
