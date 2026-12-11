@@ -19,7 +19,7 @@
     z-index: var(--z-assistant);
     display: flex;
     flex-direction: column;
-    background: var(--bg-surface);
+    background: var(--bg-base);
     border-radius: var(--radius-panel);
     /* no shadow of its own on wide screens: see "one plane" in shell.css */
     color: var(--text-primary);
@@ -476,7 +476,7 @@
     padding: var(--space-1);
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-1);
-    background: var(--bg-overlay);
+    background: var(--bg-dropdown);
     color: var(--text-primary);
     box-shadow: var(--shadow-overlay);
     opacity: 0;
@@ -745,7 +745,7 @@
        In light mode only the shadow says it (the surfaces are all white);
        in dark mode, where shadows don't show, the surface does: a level
        lighter when raised, two when lifted, the panel's own when pressed. */
-    background-color: var(--bg-raised);
+    background-color: var(--bg-modal);
     box-shadow: var(--shadow-resting);
     color: var(--text-primary);
     text-align: left;
@@ -754,9 +754,9 @@
                 box-shadow var(--duration-interaction) var(--ease-standard);
   }
   @media (hover: hover) {
-    .assistant-options button:hover { background-color: var(--bg-overlay); box-shadow: var(--shadow-active); }
+    .assistant-options button:hover { background-color: var(--bg-dropdown); box-shadow: var(--shadow-active); }
   }
-  .assistant-options button:active { background-color: var(--bg-surface); box-shadow: none; }
+  .assistant-options button:active { background-color: var(--bg-base); box-shadow: none; }
   .assistant-options button > span:first-child {
     display: grid;
     place-items: center;
@@ -795,7 +795,7 @@
     transition: opacity var(--duration-interaction) var(--ease-standard);
   }
   .assistant-thread::before,
-  .assistant-thread::after { background: var(--bg-surface); }
+  .assistant-thread::after { background: var(--bg-base); }
   /* Each fade is solid for its first few pixels, then thins out. The
      curve alone is solid only at its very edge, so text a pixel or two
      in was still faintly there and ended in a straight cut; and at a
@@ -846,7 +846,7 @@
     padding: 0;
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-full);
-    background: var(--bg-overlay);
+    background: var(--bg-dropdown);
     color: var(--text-primary);
     box-shadow: var(--shadow-raised);
     cursor: pointer;
@@ -892,7 +892,7 @@
   .assistant-chats li[data-dragging] {
     position: relative;
     z-index: var(--z-lift);
-    background: var(--bg-overlay);
+    background: var(--bg-dropdown);
     box-shadow: var(--shadow-active);
     cursor: grabbing;
   }
