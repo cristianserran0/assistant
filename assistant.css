@@ -83,6 +83,7 @@
     justify-content: space-between;
     gap: var(--space-2);
     padding: var(--space-3);   /* the site header's: a control and 12px all round */
+    z-index: var(--z-chat-chrome);   /* chrome: over the conversation's top fade */
   }
   .assistant-actions { display: flex; gap: var(--space-1); margin-inline-start: auto; }   /* at the right, title or not */
   /* The title takes the row up to the actions; it is cut short only when
@@ -300,7 +301,10 @@
     border-radius: var(--radius-around-3);
     background: var(--fill-input);   /* a field's fill: a touch darker than the panel in light, lighter in dark */
     box-shadow: var(--shadow-field);   /* and a field's carving, in light mode */
-    position: relative;   /* drawn over the hairline by which the conversation's bottom fade overshoots */
+    /* chrome: over the conversation's bottom fade, which overshoots by a
+       hairline, so the border and the focus colour are never under it */
+    position: relative;
+    z-index: var(--z-chat-chrome);
   }
   .assistant-composer:focus-within { border-color: var(--mark); }
   .assistant-composer textarea {
@@ -783,8 +787,9 @@
     height: var(--chat-fade);
     /* over everything in the conversation, positioned or not: a table's
        frame is positioned, and without this it was drawn over the top
-       fade (which comes before it in the page) and cut it */
-    z-index: var(--z-lift);
+       fade (which comes before it in the page) and cut it; under the
+       panel's chrome (tokens/effects.css: the panel's layers) */
+    z-index: var(--z-chat-fade);
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--duration-interaction) var(--ease-standard);
@@ -830,7 +835,7 @@
 
   .assistant-jump {
     position: absolute;
-    z-index: var(--z-over);   /* above the bottom fade */
+    z-index: var(--z-chat-chrome);   /* chrome: above the bottom fade */
     bottom: var(--space-3);
     left: 50%;
     translate: -50% 0;
