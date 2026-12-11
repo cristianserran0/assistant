@@ -215,6 +215,7 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
         </button>
       </h2>
       <div className="dropdown assistant-chats" id="assistant-chats" popover="auto" ref={chatsMenu}>
+        <p className="menu-label">Chats</p>
         <ul className="menu" data-chat-list ref={list}>
           {chats.map((c) => (
             <li key={c.id}>
@@ -223,7 +224,7 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
                   if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
                   hide(chatsMenu.current); if (c.id !== chat.id) openChat(c);
                 }}>
-                <span>{titleOf(c)}</span>
+                <Icon name="chat" twin /><span>{titleOf(c)}</span>{c.id === chat.id && <Icon name="check" data-mark />}
               </button>
             </li>
           ))}
@@ -243,11 +244,13 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
         </button>
         {/* More options, for the open chat. A dropdown (the design system's). */}
         <div className="dropdown" id="guide-menu" popover="auto" ref={moreMenu}>
+          <header className="dropdown-title"><strong>{titleOf(chat)}</strong><small>{chat.kept ? 'Kept for your next visit' : 'Not kept'}</small></header>
+          <div className="menu-separator" role="separator" />
           <ul className="menu">
-            <li><button type="button" className="menu-item" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span></button></li>
+            <li><button type="button" className="menu-item" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
             <li className="menu-separator" role="separator" />
             <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear disabled={!chat.messages.length}
-              onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat</span></button></li>
+              onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
