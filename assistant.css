@@ -505,7 +505,7 @@
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-tertiary);
   }
-  /* Copy, then the two rating buttons (their group is for screen readers
+  /* Copy, Share, then the two rating buttons (their group is for screen readers
      only: in the row they sit as if ungrouped). xs ghost buttons
      (button.css), quieter than the answer until pressed. */
   .assistant-rating [role="group"] { display: contents; }

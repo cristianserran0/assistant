@@ -260,6 +260,8 @@ type Rated = { m: Message; opener: HTMLElement };
 function Rating({ m, li, onRated }: { m: Message; li: () => HTMLLIElement | null; onRated: (r: Rated) => void }) {
   const [copied, setCopied] = useState(false);
   const back = useRef(0);
+  const [soon, setSoon] = useState(false);
+  const soonBack = useRef(0);
   // Copy puts the answer on the clipboard as it reads: formatted (bold,
   // lists, links made absolute) for apps that take it, plain text for the rest.
   const copy = () => {
@@ -277,10 +279,15 @@ function Rating({ m, li, onRated }: { m: Message; li: () => HTMLLIElement | null
       : Promise.reject();
     rich.catch(() => navigator.clipboard.writeText(plain)).then(done, () => {});
   };
+  // Share is not built yet (WEB-57): pressing it says so in its tooltip.
+  const soonNow = () => { setSoon(true); clearTimeout(soonBack.current); soonBack.current = window.setTimeout(() => setSoon(false), 1500); };
   return (
     <div className="assistant-rating">
       <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={copied ? 'Copied' : 'Copy'} onClick={copy}>
         {copied ? <Icon name="success" key="done" /> : <Icon name="copy" twin key="copy" />}
+      </button>
+      <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={soon ? 'Coming soon' : 'Share'} onClick={soonNow}>
+        <Icon name="share" twin />
       </button>
       <div role="group" aria-label="Rate this answer">
         {([['up', 'Helpful', 'like'], ['down', 'Not helpful', 'dislike']] as const).map(([way, label, icon]) => (
