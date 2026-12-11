@@ -996,3 +996,11 @@
     }
   }
 }
+
+/* EXPERIMENT (starters): the blank state's options as questions. Each
+   option carries its three wordings; one shows. Unlayered, so it wins. */
+.assistant-options strong[data-as] { display: none; }
+[experiment-starters="question"] .assistant-options strong:not([data-as="question"]),
+[experiment-starters="short"] .assistant-options strong:not([data-as="short"]) { display: none; }
+[experiment-starters="question"] .assistant-options strong[data-as="question"],
+[experiment-starters="short"] .assistant-options strong[data-as="short"] { display: block; }

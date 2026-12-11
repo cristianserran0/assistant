@@ -11,7 +11,8 @@
    its markup, its styles, and window.AssistantShell. */
 
 /** A topic offered before the first question. */
-export interface Option { q: string; title: string; icon: string }
+/** `short`: on trial (the `starters` experiment): the option worded as a short question. */
+export interface Option { q: string; title: string; icon: string; short?: string }
 /** A page an answer may show as a card under it, when it links to it. */
 export interface Card { href: string; title: string; sub?: string; thumb?: string }
 /** An answer written by hand (markdown, like the AI's). */

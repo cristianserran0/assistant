@@ -566,6 +566,9 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
               <button type="button" data-q={o.q} onClick={() => ask(o.q)}>
                 <span>{o.icon === 'sparkle' ? <Star /> : <Icon name={o.icon} />}</span>
                 <strong>{o.title}</strong>
+                {/* On trial (the starters experiment): the same option as a question. */}
+                <strong data-as="question">{o.q}</strong>
+                <strong data-as="short">{o.short || o.q}</strong>
               </button>
             </li>
           ))}
