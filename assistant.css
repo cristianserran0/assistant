@@ -1004,3 +1004,19 @@
 [experiment-starters="short"] .assistant-options strong:not([data-as="short"]) { display: none; }
 [experiment-starters="question"] .assistant-options strong[data-as="question"],
 [experiment-starters="short"] .assistant-options strong[data-as="short"] { display: block; }
+
+/* EXPERIMENT (follow-hover): what a follow-up question does under the
+   pointer, in place of the tinted row. Pressed keeps its tint in all of
+   them, so a press is still answered. */
+[experiment-follow-hover] .assistant-suggestions button,
+[experiment-follow-hover] .assistant-suggestions .icon {
+  transition: color var(--duration-interaction) var(--ease-standard), background-color var(--duration-interaction) var(--ease-standard), translate var(--duration-interaction) var(--ease-standard);
+}
+@media (hover: hover) {
+  [experiment-follow-hover] .assistant-suggestions button:hover:not(:active) { background-color: transparent; }
+  :is([experiment-follow-hover="text"], [experiment-follow-hover="lines"]) .assistant-suggestions button:hover,
+  :is([experiment-follow-hover="text"], [experiment-follow-hover="lines"]) .assistant-suggestions button:hover .icon { color: var(--link); }
+  [experiment-follow-hover="arrow"] .assistant-suggestions button:hover .icon { color: var(--text-primary); translate: var(--space-1) 0; }
+}
+[experiment-follow-hover="lines"] .assistant-suggestions li + li { border-top: var(--border-hairline) solid var(--border-subtle); }
+[experiment-follow-hover="lines"] .assistant-suggestions button { border-radius: 0; }
