@@ -22,7 +22,7 @@
     background: var(--bg-base);
     border-radius: var(--radius-panel);
     /* no shadow of its own on wide screens: see "one plane" in shell.css */
-    color: var(--text-strong);
+    color: var(--text-default);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
     overflow: hidden;
@@ -265,7 +265,7 @@
     border: none;
     border-radius: var(--radius-md);
     background: none;
-    color: var(--text-strong);
+    color: var(--text-default);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
     text-align: start;
@@ -314,7 +314,7 @@
     border: none;
     outline: none;
     background: none;
-    color: var(--text-strong);
+    color: var(--text-default);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
     /* 16px from the edge, not the padding's 12: part of the way to the
@@ -477,7 +477,7 @@
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-1);
     background: var(--bg-dropdown);
-    color: var(--text-strong);
+    color: var(--text-default);
     box-shadow: var(--shadow-overlay);
     opacity: 0;
     visibility: hidden;
@@ -616,7 +616,7 @@
     padding-inline-end: var(--space-3);
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-2);
-    color: var(--text-strong);
+    color: var(--text-default);
     text-decoration: none;
   }
   @media (hover: hover) {
@@ -633,6 +633,7 @@
   }
   .assistant-cards a > span { flex: 1; min-width: 0; }
   .assistant-cards strong {
+    color: var(--text-strong);
     display: block;
     font-weight: var(--weight-medium);
   }
@@ -747,7 +748,7 @@
        lighter when raised, two when lifted, the panel's own when pressed. */
     background-color: var(--bg-modal);
     box-shadow: var(--shadow-resting);
-    color: var(--text-strong);
+    color: var(--text-default);
     text-align: left;
     cursor: pointer;
     transition: background-color var(--duration-interaction) var(--ease-standard),
@@ -847,7 +848,7 @@
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-full);
     background: var(--bg-dropdown);
-    color: var(--text-strong);
+    color: var(--text-default);
     box-shadow: var(--shadow-raised);
     cursor: pointer;
   }
