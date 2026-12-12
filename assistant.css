@@ -94,7 +94,7 @@
     padding-inline-end: calc(var(--icon-size) - var(--space-2));   /* with the row's gap: an icon's width */
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
   }
   /* The title: the open chat's, a button opening the list of chats,
      12px from the panel's edges like the top bar's drop-down
@@ -115,7 +115,7 @@
        the controls' text, not the chat's */
     font: var(--type-control);
     letter-spacing: var(--type-ui-tracking);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
   }
   .assistant-title span {
@@ -267,6 +267,7 @@
     background: none;
     color: var(--text-default);
     font: var(--type-chat);
+    font-weight: var(--weight-ui);   /* a control, set at the chat's size */
     letter-spacing: var(--type-chat-tracking);
     text-align: start;
     cursor: pointer;
@@ -772,6 +773,7 @@
     display: block;
     margin-top: var(--option-text-offset);
     font: var(--type-chat);
+    font-weight: var(--weight-ui);   /* a control, set at the chat's size */
     letter-spacing: var(--type-chat-tracking);
   }
 
