@@ -140,6 +140,15 @@
   }
   .assistant-title:active { background-color: var(--state-pressed-tint); }
 
+  .assistant-title[hidden] { display: none; }
+  /* renaming: a field in the title's place, its words where the title's were */
+  .assistant-name {
+    padding-inline-start: calc(var(--control-pad-sm) - var(--border-hairline));
+    font-weight: var(--weight-semibold);
+    transition: opacity var(--duration-interaction) var(--ease-enter);
+  }
+  @starting-style { .assistant-name { opacity: 0; } }
+
   /* ---- log ---- */
   /* The guide scrolls on its own: only the log scrolls, so its scrollbar
      spans just the log, and the panel (overscroll-behavior: contain, above)

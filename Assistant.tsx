@@ -15,8 +15,8 @@ import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, here, type Message } from './data';
 import {
-  LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, sendFeedback,
-  session, stop, store, titleOf, toggleKeep, useAssistant, type Doing, type State, type Turn,
+  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, renameChat, sendFeedback,
+  session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type State, type Turn,
 } from './store';
 
 const shell = () => window.AssistantShell;
@@ -88,6 +88,28 @@ function placeUnder(menu: HTMLElement, button: Element, side: 'left' | 'right') 
   if (side === 'left') menu.style.left = Math.round(r.left) + 'px';
   else menu.style.right = Math.round(window.innerWidth - r.right) + 'px';
 }
+/* Renaming the open chat: its title becomes a field, in place. Enter, or
+   leaving the field, keeps the name; Escape does not. */
+function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void }) {
+  const field = useRef<HTMLInputElement>(null), over = useRef(false);
+  useLayoutEffect(() => { const f = field.current!; f.focus(); f.setSelectionRange(0, f.value.length, 'backward'); f.scrollLeft = 0; }, []);   // all of it selected, its start in view
+  const finish = (keep: boolean, focus: boolean) => {
+    if (over.current) return;   // the field leaving the page blurs it once more
+    over.current = true;
+    if (keep) renameChat(chat.id, field.current!.value);
+    done(focus);
+  };
+  return (
+    <input className="field assistant-name" ref={field} type="text" aria-label="Chat name" defaultValue={titleOf(chat)} maxLength={NAME_LIMIT} autoComplete="off"
+      onBlur={() => finish(true, false)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') { e.preventDefault(); finish(true, true); }
+        // only the field: the same key would close the assistant
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true); }
+      }} />
+  );
+}
 function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
   const { chats, chat } = state;
   const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
@@ -100,6 +122,15 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
     shell().closeKeys(close.current);   // "Esc" in the Close button's tooltip
     return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
   }, []);
+  const [renaming, setRenaming] = useState<string | null>(null);   // the id of the chat being renamed
+  const named = (focus: boolean) => {
+    flushSync(() => setRenaming(null));
+    const t = title.current;
+    if (!t) return;
+    const v = getComputedStyle(t).getPropertyValue('--duration-interaction').trim();
+    t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: (parseFloat(v) || 0) * (/ms$/.test(v) ? 1 : 1000) });   // the title fades back in
+    if (focus) t.focus();
+  };
   const hide = (menu: HTMLElement | null) => { if (menu && menu.matches(':popover-open')) menu.hidePopover(); };
 
   // ---- arranging the chats ----
@@ -209,7 +240,8 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
     <header className="assistant-header" inert={inert}>
       {/* No chats yet: no title at all. Then the open chat's, "New chat" while it is empty. */}
       <h2 hidden={!chats.length}>
-        <button type="button" className="assistant-title" popoverTarget="assistant-chats" aria-haspopup="true" ref={title}>
+        {renaming === chat.id && <NameField key={chat.id} chat={chat} done={named} />}
+        <button type="button" className="assistant-title" popoverTarget="assistant-chats" aria-haspopup="true" ref={title} hidden={renaming === chat.id}>
           <span data-chat-title>{titleOf(chat)}</span>
           <Icon name="chevron-down" />
         </button>
@@ -247,6 +279,8 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
           <header className="dropdown-title"><strong>{titleOf(chat)}</strong><small>{chat.kept ? 'Kept for your next visit' : 'Not kept'}</small></header>
           <div className="menu-separator" role="separator" />
           <ul className="menu">
+            <li><button type="button" className="menu-item" data-assistant-rename disabled={!chat.messages.length}
+              onClick={() => { hide(moreMenu.current); setRenaming(chat.id); }}><Icon name="pen" twin /><span>Rename chat</span></button></li>
             <li><button type="button" className="menu-item" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
             <li className="menu-separator" role="separator" />
             <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear disabled={!chat.messages.length}

@@ -23,7 +23,8 @@ declare global {
   }
 }
 
-export interface Chat { id: string; kept: boolean; updated: number; messages: Message[]; specimen?: boolean }
+/** `name`: what the visitor called it, if they did; never sent anywhere. */
+export interface Chat { id: string; name?: string; kept: boolean; updated: number; messages: Message[]; specimen?: boolean }
 /** The answer in progress: its step line, and the words shown so far. */
 /** What the assistant is doing: the step line's icon follows it. */
 export type Doing = 'think' | 'read' | 'shot' | 'fallback' | 'went';
@@ -289,8 +290,19 @@ export function moveChat(from: number, to: number) {
 }
 export function toggleKeep() { putChat({ ...state.chat, kept: !state.chat.kept }); }
 
-/** A chat's title is its first question, as asked; "New chat" until then. */
+export const NAME_LIMIT = 80;
+/** The visitor's own name for a chat. Emptied, or left as the first
+    question, the chat goes by its first question again. */
+export function renameChat(id: string, name: string) {
+  const c = chatById(id);
+  if (!c) return;
+  const said = name.replace(/\s+/g, ' ').trim().slice(0, NAME_LIMIT);
+  putChat({ ...c, name: said && said !== titleOf({ ...c, name: undefined }).slice(0, NAME_LIMIT) ? said : undefined });
+}
+
+/** A chat's title is the name the visitor gave it, or its first question, as asked; "New chat" until then. */
 export function titleOf(c: Chat) {
+  if (c.name) return c.name;
   const q = c.messages.find((m) => m.from === 'user');
   if (q && q.text && q.text[0]) return q.text[0].replace(/\s+/g, ' ').trim();
   return q && q.image ? 'Screenshot' : 'New chat';
