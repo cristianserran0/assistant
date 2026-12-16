@@ -570,7 +570,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
   const has = chat.messages.length > 0 || !!turn;
   return (
     <div className="assistant-thread" ref={thread} inert={inert}>
-      {/* The blank state: a question, no greeting, and this room's topics as cards. */}
+      {/* The blank state: a question, no greeting, and this room's first questions as cards. */}
       <section className="assistant-empty" aria-labelledby="guide-empty-title" hidden={has}>
         <span className="assistant-mark" aria-hidden="true" />
         <h3 id="guide-empty-title" data-empty-title>{blank.title}</h3>
@@ -579,10 +579,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
             <li key={o.q}>
               <button type="button" data-q={o.q} onClick={() => ask(o.q)}>
                 <span>{o.icon === 'sparkle' ? <Star /> : <Icon name={o.icon} />}</span>
-                <strong>{o.title}</strong>
-                {/* On trial (the starters experiment): the same option as a question. */}
-                <strong data-as="question">{o.q}</strong>
-                <strong data-as="short">{o.short || o.q}</strong>
+                <strong>{o.q}</strong>
               </button>
             </li>
           ))}

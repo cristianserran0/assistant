@@ -10,9 +10,8 @@
    fails the build if one does). The panel around the app is the site's too:
    its markup, its styles, and window.AssistantShell. */
 
-/** A topic offered before the first question. */
-/** `short`: on trial (the `starters` experiment): the option worded as a short question. */
-export interface Option { q: string; title: string; icon: string; short?: string }
+/** A question offered before the first one is asked. */
+export interface Option { q: string; icon: string }
 /** A page an answer may show as a card under it, when it links to it. */
 export interface Card { href: string; title: string; sub?: string; thumb?: string }
 /** An answer written by hand (markdown, like the AI's). */
@@ -25,7 +24,7 @@ export interface Config {
   endpoints: { ask: string; image: string; feedback: string };
   /** The input's placeholder once a chat has begun. */
   placeholder: string;
-  /** The blank state: a question, and the topics under it. */
+  /** The blank state: a title, and the questions under it. */
   blank: { title: string; options: Option[] };
   /** Drawings by name, as raw SVG content (24 x 24). */
   icons: Record<string, { outline: string; filled?: string }>;
