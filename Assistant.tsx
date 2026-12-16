@@ -633,7 +633,7 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
           <Icon name={contextIcon(p.kind)} />
           <span className="assistant-context-label">Sent with your question: </span>
           <span data-context-name>{p.label}</span>
-          <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={'Remove ' + p.label}
+          <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" data-tooltip-text="Remove" aria-label={'Remove ' + p.label}
             onClick={() => { removePick(p); then(); }}>
             <Icon name="close" />
           </button>

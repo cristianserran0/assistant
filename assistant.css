@@ -127,7 +127,7 @@
     flex: none;
     width: var(--icon-size);
     height: var(--icon-size);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
     transition: scale var(--duration-fast) var(--ease-standard);
   }
   .assistant-header:has(.assistant-chats:popover-open) .assistant-title svg { scale: 1 -1; }
@@ -190,7 +190,7 @@
     width: fit-content;   /* the light below crosses the line, not the panel */
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   /* Its icon says what was done: the star for thinking, a page for
      reading, the paperclip for a screenshot, the compass for going
@@ -199,7 +199,7 @@
     flex: none;
     width: var(--icon-size);
     height: var(--icon-size);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   /* only while the answer is being written: the finished message draws the
      same line again, and a fade there would blink the icon */
@@ -233,7 +233,7 @@
   .assistant-log .assistant-pending .assistant-step { margin-bottom: 0; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @keyframes shimmer-icon {
-    0%, 12%, 40%, 100% { color: var(--text-subdued); }
+    0%, 12%, 40%, 100% { color: var(--text-subtle); }
     26% { color: var(--text-strong); }
   }
 
@@ -278,7 +278,7 @@
     width: var(--icon-size);
     height: var(--icon-size);
     margin-top: var(--space-1);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
     transition: color var(--duration-interaction) var(--ease-standard), translate var(--duration-interaction) var(--ease-standard);
   }
   /* Under the pointer the row tints and its arrow steps forward, taking
@@ -400,7 +400,7 @@
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
     font-variant-numeric: tabular-nums;
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   .assistant-count[hidden] { display: none; }
   .assistant-count:not([hidden]) + [type="submit"] { margin-inline-start: 0; }
@@ -436,7 +436,7 @@
   /* selected text: a line of it, as long as the input is wide */
   .assistant-context-chip[data-quote] { min-width: 0; }
   .assistant-context-chip [data-context-name] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .assistant-context-chip .button { flex: none; color: var(--text-subdued); }
+  .assistant-context-chip .button { flex: none; color: var(--text-subtle); }
   /* Picking (the target button, assistant-shell.js): the page's parts can
      be pressed, and the one pointed at is outlined as a focused control
      is. Not on phones, where the panel covers the page. */
@@ -508,13 +508,13 @@
     margin-top: var(--space-2);
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   /* Copy, Share, then the two rating buttons (their group is for screen readers
      only: in the row they sit as if ungrouped). xs ghost buttons
      (button.css), quieter than the answer until pressed. */
   .assistant-rating [role="group"] { display: contents; }
-  .assistant-rating .button:not([aria-pressed="true"]) { color: var(--text-subdued); }
+  .assistant-rating .button:not([aria-pressed="true"]) { color: var(--text-subtle); }
   .assistant-rating span { margin-inline-start: var(--space-1); }
 }
 
@@ -561,7 +561,7 @@
   .assistant-md blockquote {
     padding-inline-start: var(--space-3);
     border-inline-start: var(--border-rule) solid var(--border-subtle);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   .assistant-md blockquote p + p { margin-top: var(--space-1); }
   /* code: inline and block as everywhere (base.css); a block wraps rather
@@ -571,7 +571,7 @@
     margin-bottom: var(--space-1);
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   /* A TABLE is the system's data table in its frame (data-table.css):
      the frame holds still and the columns scroll inside it, never the
@@ -624,6 +624,7 @@
     .assistant-cards a:hover { background-image: linear-gradient(var(--state-hovered), var(--state-hovered)); }
   }
   .assistant-cards a:active { background-image: linear-gradient(var(--state-pressed), var(--state-pressed)); }
+  .assistant-cards a:active strong + span { color: var(--text-default); }   /* subtle does not pass on the pressed fill */
   .assistant-cards img {
     flex: none;
     width: var(--chat-card-thumb);
@@ -642,13 +643,13 @@
     display: block;
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   .assistant-cards svg {
     flex: none;
     width: var(--icon-size);
     height: var(--icon-size);
-    color: var(--text-subdued);
+    color: var(--text-subtle);
   }
   .assistant-md a { color: var(--text-strong); text-decoration-color: var(--mark); }
   .assistant-md a:hover { color: var(--link); }
