@@ -274,6 +274,8 @@ export function renderInline(parent, text) {
       if (href) {
         node = document.createElement('a'); node.href = href; node.textContent = m[1];
         if (go) node.setAttribute('data-go', '');
+        // another site, or a file, opens in a new tab
+        else if (/^http/.test(node.protocol) && (node.host !== location.host || /\.pdf$/i.test(node.pathname))) node.target = '_blank';
       } else node = document.createTextNode(m[1]);
     } else if (m[3] !== undefined) {   // ***both***
       node = document.createElement('strong'); var em = document.createElement('em'); em.textContent = m[3]; node.appendChild(em);
