@@ -560,12 +560,17 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     const types = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
     types.forEach((t) => L.addEventListener(t, taken, { passive: true }));
     L.addEventListener('scroll', s.updateJumpSoon, { passive: true });
+    // the panel resized, or the input grown: the text wraps anew, so what
+    // is hidden above and below changes without a scroll
+    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(s.updateJumpSoon) : null;
+    sizes?.observe(L);
     shell().opened = s.updateJumpSoon;   // the panel was opened: the jump button may be due
     const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
     window.addEventListener('pagehide', leave);
     return () => {
       types.forEach((t) => L.removeEventListener(t, taken));
       L.removeEventListener('scroll', s.updateJumpSoon);
+      sizes?.disconnect();
       window.removeEventListener('pagehide', leave);
     };
   }, []);
