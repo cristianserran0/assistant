@@ -9,7 +9,7 @@
    place in the page) is public/js/assistant-host.js, reached through
    window.AssistantHost; an answer's markdown and its word fade are
    stream.ts, which draws into a node handed to it. */
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { config } from './config';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
@@ -110,29 +110,12 @@ function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void 
       }} />
   );
 }
-function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
+/* The chats: the assistant's nav. One list, drawn in the menu under the
+   header's title, or in a rail where the host has one (host.rail): never
+   both, since its order is changed by dragging and from the keyboard.
+   `picked`: a chat was chosen (the menu closes). */
+function ChatList({ state, focusInput, picked }: { state: State; focusInput: () => void; picked: () => void }) {
   const { chats, chat } = state;
-  const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const a = chatsMenu.current!, b = moreMenu.current!;
-    const onA = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(a, title.current!, 'left'); };
-    const onB = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(b, more.current!, 'right'); };
-    a.addEventListener('beforetoggle', onA); b.addEventListener('beforetoggle', onB);
-    host().closeKeys(close.current);   // "Esc" in the Close button's tooltip
-    return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
-  }, []);
-  const [renaming, setRenaming] = useState<string | null>(null);   // the id of the chat being renamed
-  const named = (focus: boolean) => {
-    flushSync(() => setRenaming(null));
-    const t = title.current;
-    if (!t) return;
-    const v = getComputedStyle(t).getPropertyValue('--duration-interaction').trim();
-    t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: (parseFloat(v) || 0) * (/ms$/.test(v) ? 1 : 1000) });   // the title fades back in
-    if (focus) t.focus();
-  };
-  const hide = (menu: HTMLElement | null) => { if (menu && menu.matches(':popover-open')) menu.hidePopover(); };
-
   // ---- arranging the chats ----
   // Dragged with a mouse, or on touch after a moment's hold (a quick swipe
   // still scrolls the list); with the keyboard, Alt and the arrow keys move
@@ -237,38 +220,85 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
     };
   }, []);
   return (
+    <>
+      <p className="menu-label">Chats</p>
+      <ul className="menu" data-chat-list ref={list}>
+        {chats.map((c) => (
+          <li key={c.id}>
+            <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
+              onClick={(e) => {
+                if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
+                picked(); if (c.id !== chat.id) openChat(c);
+              }}>
+              <Icon name="chat" twin /><span>{titleOf(c)}</span>{c.id === chat.id && <Icon name="check" data-mark />}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="menu-item" data-chat-new hidden={!chat.messages.length} ref={fresh}
+        onKeyDown={(e) => { const last = list.current && list.current.lastElementChild; if (e.key === 'ArrowUp' && last) { e.preventDefault(); (last.firstChild as HTMLElement).focus(); } }}
+        onClick={() => { picked(); newChat(); focusInput(); }}>
+        <Icon name="add" /><span>New chat</span>
+      </button>
+      {/* for screen readers: how to move a chat, and where it went */}
+      <p id="assistant-chats-how" hidden>Alt and the arrow keys move it.</p>
+      <p className="assistant-chats-status" role="status">{status}</p>
+    </>
+  );
+}
+/* The host's rail, while it shows. */
+function useRail(): HTMLElement | null {
+  const [rail, setRail] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const el = host().rail as HTMLElement | undefined;
+    if (!el) return;
+    const look = () => setRail(el.getClientRects().length ? el : null);
+    look();
+    const seen = new ResizeObserver(look);
+    seen.observe(document.documentElement); seen.observe(el.parentElement!);
+    return () => seen.disconnect();
+  }, []);
+  return rail;
+}
+
+function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
+  const { chats, chat } = state;
+  const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const a = chatsMenu.current!, b = moreMenu.current!;
+    const onA = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(a, title.current!, 'left'); };
+    const onB = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(b, more.current!, 'right'); };
+    a.addEventListener('beforetoggle', onA); b.addEventListener('beforetoggle', onB);
+    if (close.current) host().closeKeys(close.current);   // "Esc" in the Close button's tooltip
+    return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
+  }, []);
+  const [renaming, setRenaming] = useState<string | null>(null);   // the id of the chat being renamed
+  const named = (focus: boolean) => {
+    flushSync(() => setRenaming(null));
+    const t = title.current;
+    if (!t) return;
+    const v = getComputedStyle(t).getPropertyValue('--duration-interaction').trim();
+    t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: (parseFloat(v) || 0) * (/ms$/.test(v) ? 1 : 1000) });   // the title fades back in
+    if (focus) t.focus();
+  };
+  const hide = (menu: HTMLElement | null) => { if (menu && menu.matches(':popover-open')) menu.hidePopover(); };
+
+  const rail = useRail();
+  const list = <ChatList state={state} focusInput={focusInput} picked={() => hide(chatsMenu.current)} />;
+  return (
     <header className="assistant-header" inert={inert}>
       {/* No chats yet: no title at all. Then the open chat's, "New chat" while it is empty. */}
       <h2 hidden={!chats.length}>
         {renaming === chat.id && <NameField key={chat.id} chat={chat} done={named} />}
-        <button type="button" className="assistant-title" popoverTarget="assistant-chats" aria-haspopup="true" ref={title} hidden={renaming === chat.id}>
+        {/* with a rail, only the chat's name: the list is there already */}
+        <button type="button" className="assistant-title" popoverTarget="assistant-chats" aria-haspopup="true" ref={title} hidden={renaming === chat.id} disabled={!!rail}>
           <span data-chat-title>{titleOf(chat)}</span>
-          <Icon name="chevron-down" />
+          {!rail && <Icon name="chevron-down" />}
         </button>
       </h2>
       <div className="dropdown assistant-chats" id="assistant-chats" popover="auto" ref={chatsMenu}>
-        <p className="menu-label">Chats</p>
-        <ul className="menu" data-chat-list ref={list}>
-          {chats.map((c) => (
-            <li key={c.id}>
-              <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
-                onClick={(e) => {
-                  if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
-                  hide(chatsMenu.current); if (c.id !== chat.id) openChat(c);
-                }}>
-                <Icon name="chat" twin /><span>{titleOf(c)}</span>{c.id === chat.id && <Icon name="check" data-mark />}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button type="button" className="menu-item" data-chat-new hidden={!chat.messages.length} ref={fresh}
-          onKeyDown={(e) => { const last = list.current && list.current.lastElementChild; if (e.key === 'ArrowUp' && last) { e.preventDefault(); (last.firstChild as HTMLElement).focus(); } }}
-          onClick={() => { hide(chatsMenu.current); newChat(); focusInput(); }}>
-          <Icon name="add" /><span>New chat</span>
-        </button>
-        {/* for screen readers: how to move a chat, and where it went */}
-        <p id="assistant-chats-how" hidden>Alt and the arrow keys move it.</p>
-        <p className="assistant-chats-status" role="status">{status}</p>
+        {!rail && list}
       </div>
       <div className="assistant-actions">
         <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="assistant-menu" aria-label="More options" ref={more}>
@@ -287,11 +317,12 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
               onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
-        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
+        {host().setOpen && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
           ref={close} onClick={() => host().setOpen(false)}>
           <Icon name="close" />
-        </button>
+        </button>}
       </div>
+      {rail && createPortal(list, rail)}
     </header>
   );
 }
@@ -597,9 +628,11 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     const u = new URL(a.href);
     if (u.origin !== location.origin) return;            // LinkedIn, email: as they are
+    // a host with a place of its own for pages (a panel) opens it there
+    if (host().show && !a.target) { e.preventDefault(); host().show(u.pathname + u.hash); return; }
     const samePage = u.pathname.replace(/\/?$/, '/') === here;
     if (a.hasAttribute('data-go') && samePage) { e.preventDefault(); host().goTo(a.getAttribute('href')); return; }
-    if (!phone.matches || !host().isOpen()) return;
+    if (!phone.matches || !host().isOpen || !host().isOpen()) return;
     e.preventDefault();
     host().setOpen(false);
     setTimeout(() => location.assign(u.pathname + u.search + u.hash), host().ms());
@@ -777,7 +810,7 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
         {/* Point at a part of the page, to ask about it (the host runs the picking). */}
         {/* At the limit it stays reachable and says why (its name is its
             tooltip); nothing is picked until a chip is removed. */}
-        <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
+        {host().pick && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
           aria-label={full ? 'Up to ' + PICKS + ' pieces of context' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
           data-pick ref={pickButton}
           onClick={(e) => {
@@ -792,7 +825,7 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
             }, e.detail === 0);
           }}>
           <Icon name="target" twin />
-        </button>
+        </button>}
         <p className="assistant-count" id="assistant-count" hidden={!counting} data-over={over ? '' : undefined}>
           {over && <Icon name="danger" twin />}
           {n.toLocaleString('en') + ' / ' + LIMIT.toLocaleString('en')}
@@ -824,10 +857,11 @@ export function Assistant() {
   useEffect(() => {
     const s = host();
     s.focusInput = focusInput;
+    s.ask = ask; s.newChat = newChat;
     // Escape closes the innermost layer first: the feedback dialog, then the assistant.
     s.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
-    s.specimen = (spec: Parameters<typeof playSpecimen>[0], from: HTMLElement) => { s.setOpen(true, from); playSpecimen(spec); };
-    return () => { s.focusInput = s.escape = s.specimen = null; };
+    s.specimen = (spec: Parameters<typeof playSpecimen>[0], from: HTMLElement) => { s.setOpen?.(true, from); playSpecimen(spec); };
+    return () => { s.focusInput = s.escape = s.specimen = s.ask = s.newChat = null; };
   }, []);
   return (
     <>

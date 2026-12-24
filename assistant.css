@@ -93,6 +93,8 @@
     .assistant-title:hover { background-color: var(--state-hovered-tint); }
   }
   .assistant-title:active { background-color: var(--state-pressed-tint); }
+  /* with a rail beside it the title opens nothing: it only says which chat */
+  .assistant-title:disabled { opacity: 1; cursor: default; background: none; }
 
   .assistant-title[hidden] { display: none; }
   /* renaming: a field in the title's place, its words where the title's were */
@@ -885,7 +887,7 @@
    state are display: contents meanwhile, so their parts and the input
    can be ordered as one column; nothing in the markup moves. */
 @layer components {
-  @container beside (min-width: 640px) {
+  @container app (min-width: 640px) {
     .assistant-thread:has(> .assistant-empty:not([hidden])) {
       display: contents;
       & > .assistant-empty { display: contents; }
