@@ -2,7 +2,7 @@
    (the pages it names, its cards, its plain text), with what the assistant
    says when the AI cannot answer. What is the site's comes from config.ts. */
 
-import { config, listed, type Card, type Option } from './config';
+import { config, listed, type Card, type Proposal } from './config';
 
 export interface Went { name: string; href: string }
 export interface Message {
@@ -28,7 +28,7 @@ export interface Message {
 
 export const here = location.pathname.replace(/\/?$/, '/');
 
-export function blankState(): { title: string; options: Option[] } { return config().blank; }
+export function blankState(): { title: string; proposals: Proposal[] } { return config().blank; }
 
 /** Errors are sentences, followed by what the assistant knows offline. */
 export function offline(kind: string, q: string): Message {

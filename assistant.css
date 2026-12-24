@@ -1,6 +1,6 @@
-/* The guide panel (the assistant): header, message log, composer, disclaimer.
-   A floating panel beside the page on wide screens; a sheet rising from the
-   bottom below the "shell" breakpoint (tokens/space.css).
+/* The assistant: header, message log, prompt input, disclaimer.
+   An app beside the page on wide screens; a sheet rising from the
+   bottom below the "workspace" breakpoint (tokens/space.css).
 
    In the log, the assistant's own messages can carry: a step line ("Thinking",
    "Reading Home" while it works; "Read Home" after), the answer's blocks
@@ -15,24 +15,24 @@
     top: var(--frame-gap);
     right: var(--frame-gap);
     bottom: var(--frame-gap);
-    width: var(--assistant-size);
-    z-index: var(--z-assistant);
+    width: var(--beside-size);
+    z-index: var(--z-app);
     display: flex;
     flex-direction: column;
     background: var(--bg-base);
-    border-radius: var(--radius-panel);
-    /* no shadow of its own on wide screens: see "one plane" in shell.css */
+    border-radius: var(--radius-app);
+    /* no shadow of its own on wide screens: see "one plane" in workspace.css */
     color: var(--text-default);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
     overflow: hidden;
-    overscroll-behavior: contain;   /* header and composer too: never scroll the page */
-    container: assistant / inline-size; /* its own width, for the wide layouts below */
+    overscroll-behavior: contain;   /* header and prompt input too: never scroll the page */
+    container: beside / inline-size; /* its own width, for the wide layouts below */
     visibility: hidden;
     transform: translateX(calc(100% + var(--frame-gap)));
     /* leaving: accelerate away, then hide (so it drops out of the tab order) */
-    transition: transform var(--duration-panel) var(--ease-exit),
-                visibility var(--duration-instant) linear var(--duration-panel);
+    transition: transform var(--duration-app) var(--ease-exit),
+                visibility var(--duration-instant) linear var(--duration-app);
   }
   /* Its parts take the text style again, below the container: there a
      wide assistant's --type-chat has the longer line height (tokens/type.css).
@@ -42,13 +42,13 @@
     letter-spacing: var(--type-chat-tracking);
   }
 
-  [assistant="open"] .assistant {
+  [beside="open"] .assistant {
     visibility: visible;
     transform: none;
-    transition: transform var(--duration-panel) var(--ease-enter);
+    transition: transform var(--duration-app) var(--ease-enter);
   }
   [resizing] .assistant { transition: none; }   /* follows the pointer exactly */
-  /* Phones: the panel is the whole screen, edge to edge, header
+  /* Phones: the assistant is the whole screen, edge to edge, header
      included -- no gap, no rounded corners, no shadow: on a phone a
      floating card only showed slivers of the page round its corners. It
      still slides in from the right, and closes with its own ×. */
@@ -60,19 +60,19 @@
       box-shadow: none;
       transform: translateX(100%);
     }
-    /* the page behind is covered, so it stays still: a swipe on the panel
+    /* the page behind is covered, so it stays still: a swipe on the assistant
        (where nothing in it scrolls, or past the log's end) would otherwise
        scroll the page underneath -- the window, on phones */
-    :root[assistant="open"],
-    :root[assistant="open"] body { overflow: hidden; }
-    /* ...and hidden once the panel has slid in. iOS draws its toolbar over
+    :root[beside="open"],
+    :root[beside="open"] body { overflow: hidden; }
+    /* ...and hidden once the assistant has slid in. iOS draws its toolbar over
        the page and lets what's under it show through; with the page gone,
-       what shows is the body's background, the panel's own colour. On
-       closing it's back at once, under the panel sliding away. */
-    .page { transition: visibility var(--duration-instant) linear; }
-    :root[assistant="open"] .page {
+       what shows is the body's background, the assistant's own colour. On
+       closing it's back at once, under the assistant sliding away. */
+    [data-app="main"] { transition: visibility var(--duration-instant) linear; }
+    :root[beside="open"] [data-app="main"] {
       visibility: hidden;
-      transition: visibility var(--duration-instant) linear var(--duration-panel);
+      transition: visibility var(--duration-instant) linear var(--duration-app);
     }
   }
 
@@ -97,8 +97,8 @@
     font-weight: var(--weight-semibold);
   }
   /* The title: the open chat's, a button opening the list of chats,
-     12px from the panel's edges like the top bar's drop-down
-     (side-nav.css .menu-trigger), with its padding. With no chats yet
+     12px from the assistant's edges like the top bar's drop-down
+     (nav.css .menu-trigger), with its padding. With no chats yet
      there is no title (src/assistant/ hides its h2). */
   .assistant-title {
     display: inline-flex;
@@ -111,7 +111,7 @@
     border-radius: var(--radius-md);
     background: none;
     color: inherit;
-    /* a drop-down's button, like the top bar's (side-nav.css .menu-trigger):
+    /* a drop-down's button, like the top bar's (nav.css .menu-trigger):
        the controls' text, not the chat's */
     font: var(--type-control);
     letter-spacing: var(--type-ui-tracking);
@@ -151,7 +151,7 @@
 
   /* ---- log ---- */
   /* The guide scrolls on its own: only the log scrolls, so its scrollbar
-     spans just the log, and the panel (overscroll-behavior: contain, above)
+     spans just the log, and the assistant (overscroll-behavior: contain, above)
      never hands a scroll on to the page. */
   .assistant-log {
     flex: 1;
@@ -166,7 +166,7 @@
     scrollbar-color: var(--scrollbar-thumb) transparent;
     list-style-type: none;
     margin: 0;
-    /* the conversation keeps a reading measure, centred, however wide the panel */
+    /* the conversation keeps a reading measure, centred, however wide the assistant */
     padding: var(--chat-padding-block) max(var(--chat-padding-inline), (100% - var(--chat-measure)) / 2);
     scroll-padding-top: var(--chat-padding-block);
     display: flex;
@@ -196,7 +196,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    width: fit-content;   /* the light below crosses the line, not the panel */
+    width: fit-content;   /* the light below crosses the line, not the assistant */
     font: var(--type-caption);
     letter-spacing: var(--type-caption-tracking);
     color: var(--text-subtle);
@@ -216,7 +216,7 @@
   /* The answer just written: what comes under it (its cards, the questions
      to ask next, copy and rating) fades in. Answers already in the chat
      are simply there. */
-  [data-fresh] > :is(.assistant-cards, .assistant-suggestions, .assistant-rating, .assistant-links) {
+  [data-fresh] > :is(.assistant-cards, .assistant-answer-proposals, .assistant-rating, .assistant-links) {
     animation: word-in var(--duration-moderate) var(--ease-standard) both;
   }
   .assistant-log .assistant-step { margin-block: var(--space-1) var(--space-3); }
@@ -255,17 +255,17 @@
   }
 
   /* ---- suggested prompts: questions the visitor can ask next ----
-     <ul class="assistant-suggestions"> <li><button type="button"> <svg class="icon"> <span>question</span> </button></li> … </ul>
+     <ul class="assistant-answer-proposals"> <li><button type="button"> <svg class="icon"> <span>question</span> </button></li> … </ul>
      A list of rows, not buttons: a turning arrow, then the question.
      No lines between rows. The whole row is the target, and it
      takes a ghost button's hover and pressed tints; its arrow steps forward under the pointer. It reaches a little
      past the text on both sides so its text stays on the message's edge. */
-  .assistant-suggestions {
+  .assistant-answer-proposals {
     list-style-type: none;
     margin: var(--space-2) calc(var(--space-2) * -1) 0;
     padding: 0;
   }
-  .assistant-suggestions button {
+  .assistant-answer-proposals button {
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
@@ -282,7 +282,7 @@
     cursor: pointer;
     transition: background-color var(--duration-interaction) var(--ease-standard);
   }
-  .assistant-suggestions .icon {
+  .assistant-answer-proposals .icon {
     flex: none;
     width: var(--icon-size);
     height: var(--icon-size);
@@ -293,31 +293,31 @@
   /* Under the pointer the row tints and its arrow steps forward, taking
      the text's colour: the question is about to be asked. */
   @media (hover: hover) {
-    .assistant-suggestions button:hover { background-color: var(--state-hovered-tint); }
-    .assistant-suggestions button:hover .icon { color: var(--text-strong); translate: var(--space-1) 0; }
+    .assistant-answer-proposals button:hover { background-color: var(--state-hovered-tint); }
+    .assistant-answer-proposals button:hover .icon { color: var(--text-strong); translate: var(--space-1) 0; }
   }
-  .assistant-suggestions button:active { background-color: var(--state-pressed-tint); }
+  .assistant-answer-proposals button:active { background-color: var(--state-pressed-tint); }
   /* a finger needs more than 40px: 48px rows on touch screens */
   @media (pointer: coarse) {
-    .assistant-suggestions button { padding-block: var(--space-3); }
+    .assistant-answer-proposals button { padding-block: var(--space-3); }
   }
 
-  /* ---- where you are: above the composer, rewritten per page ---- */
-  /* ---- composer ---- */
-  .assistant-composer {
+  /* ---- where you are: above the prompt input, rewritten per page ---- */
+  /* ---- prompt input ---- */
+  .assistant-prompt-input {
     margin-inline: max(var(--space-3), (100% - var(--chat-measure)) / 2);
     padding: var(--space-3);
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-3);
-    background: var(--fill-input);   /* a field's fill: a touch darker than the panel in light, lighter in dark */
+    background: var(--fill-input);   /* a field's fill: a touch darker than the assistant in light, lighter in dark */
     box-shadow: var(--shadow-field);   /* and a field's carving, in light mode */
     /* chrome: over the conversation's bottom fade, which overshoots by a
        hairline, so the border and the focus colour are never under it */
     position: relative;
     z-index: var(--z-chat-chrome);
   }
-  .assistant-composer:focus-within { border-color: var(--mark); }
-  .assistant-composer textarea {
+  .assistant-prompt-input:focus-within { border-color: var(--mark); }
+  .assistant-prompt-input textarea {
     display: block;
     width: 100%;
     resize: none;
@@ -373,21 +373,21 @@
   /* iOS zooms the whole page into an input whose text is under 16 px; on
      touch screens the guide's input is 16 px, whatever the guide's style. */
   @media (pointer: coarse) {
-    .assistant-composer textarea {
+    .assistant-prompt-input textarea {
       font: var(--type-meta-small);
       letter-spacing: var(--type-meta-small-tracking);
     }
   }
   /* the row under the text: Add a screenshot at the start, then the
      length (near the limit), then Send at the end */
-  .assistant-composer div { display: flex; align-items: center; gap: var(--space-2); }
-  .assistant-composer [type="submit"] { margin-inline-start: auto; }
+  .assistant-prompt-input div { display: flex; align-items: center; gap: var(--space-2); }
+  .assistant-prompt-input [type="submit"] { margin-inline-start: auto; }
   /* Send is not shown until there is something to send: a faded accent
      button read as lavender. It keeps its place, so the row does not move,
      and it fades in and out (visibility waits for the fade out to end).
      The button's own transitions (button.css) are repeated: this one
      replaces the list. */
-  .assistant-composer [type="submit"] {
+  .assistant-prompt-input [type="submit"] {
     transition: scale var(--duration-interaction) var(--ease-standard),
                 box-shadow var(--duration-interaction) var(--ease-standard),
                 background-color var(--duration-interaction) var(--ease-standard),
@@ -395,7 +395,7 @@
                 opacity var(--duration-fast) var(--ease-enter),
                 visibility var(--duration-instant) linear;
   }
-  .assistant-composer [type="submit"]:disabled {
+  .assistant-prompt-input [type="submit"]:disabled {
     visibility: hidden;
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-exit),
@@ -417,8 +417,8 @@
      status colour is a shape, never text) */
   .assistant-count[data-over] { color: var(--text-strong); }
   .assistant-count svg { width: var(--icon-size); height: var(--icon-size); color: var(--status-danger); }
-  /* a screenshot dragged over the panel: the input lights as the place to drop it */
-  .assistant-composer[data-dropping] {
+  /* a screenshot dragged over the assistant: the input lights as the place to drop it */
+  .assistant-prompt-input[data-dropping] {
     border-color: var(--mark);
     background-image: linear-gradient(var(--state-hovered), var(--state-hovered));
   }
@@ -448,7 +448,7 @@
   .assistant-context-chip .button { flex: none; color: var(--text-subtle); }
   /* Picking (the target button, assistant-shell.js): the page's parts can
      be pressed, and the one pointed at is outlined as a focused control
-     is. Not on phones, where the panel covers the page. */
+     is. Not on phones, where the assistant covers the page. */
   :root[picking] main :is(header, section, article, figure),
   :root[picking] :is(button, a, summary, .assistant-log li) { cursor: crosshair; user-select: none; }   /* Shift + click picks several: it must not select text */
   /* What can be pointed at carries the indicator unseen, so it fades in
@@ -476,7 +476,7 @@
 
   /* ---- the selection's menu ----
      <div class="selection-menu" role="toolbar" data-selection-menu> <button class="button" data-selection-copy> <button class="button" data-selection-ask> </div>
-     Over both panels, at the selected text (assistant-shell.js places it
+     Over both apps, at the selected text (assistant-shell.js places it
      and sets data-open). It fades in and out; closed, it takes no clicks. */
   .selection-menu {
     position: fixed;
@@ -529,7 +529,7 @@
 
 /* ---- AI answers: markdown, thinking dots, the word fade, Send/Stop ---- */
 @layer components {
-  /* Assistant replies have no bubble: long-form text on the panel itself.
+  /* Assistant replies have no bubble: long-form text on the app itself.
      The visitor's messages are bubbles. The asymmetry is the point. */
   /* An answer is reading text, so it has the colour a paragraph has on
      the page (prose.css): secondary, with bold and links in primary.
@@ -554,8 +554,8 @@
   .assistant-md li + li { margin-top: var(--space-1); }
   .assistant-md strong { font-weight: var(--weight-semibold); color: var(--text-strong); }
 
-  /* headings: the text's own size, bold (a narrow panel has no room for
-     a scale of sizes); the panel's title is the h2 */
+  /* headings: the text's own size, bold (a narrow app has no room for
+     a scale of sizes); the assistant's title is the h2 */
   .assistant-md :is(h3, h4) {
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
@@ -584,9 +584,9 @@
   }
   /* A TABLE is the system's data table in its frame (data-table.css):
      the frame holds still and the columns scroll inside it, never the
-     panel. This is only where the frame stands. It is as wide as the
+     app. This is only where the frame stands. It is as wide as the
      text at least; a table with more to show grows past the text's
-     width, evenly to both sides, up to the panel's edges (less what is
+     width, evenly to both sides, up to the assistant's edges (less what is
      left of the gutters) or --table-max, and scrolls from there. (A flex item wider
      than its line, centred, overflows on both sides alike.) */
   .assistant-table {
@@ -598,7 +598,7 @@
     width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
     /* optical alignment: the frame is set out a little past the text on
        both sides (--table-hang), so a box and a text edge sit level by
-       eye; the gutter to the panel's edge is that much less */
+       eye; the gutter to the assistant's edge is that much less */
     min-width: calc(100% + 2 * var(--table-hang));
     max-width: min(100cqi - 2 * (var(--chat-padding-inline) - var(--table-hang)), var(--table-max));
   }
@@ -669,11 +669,11 @@
   @keyframes word-in { from { opacity: 0; } }
 
   /* Send becomes Stop while an answer streams, in the same place */
-  .assistant-composer [data-icon="stop"] { display: none; }
-  .assistant-composer[data-busy] [data-icon="send"] { display: none; }
-  .assistant-composer[data-busy] [data-icon="stop"] { display: block; }
+  .assistant-prompt-input [data-icon="stop"] { display: none; }
+  .assistant-prompt-input[data-busy] [data-icon="send"] { display: none; }
+  .assistant-prompt-input[data-busy] [data-icon="stop"] { display: block; }
 
-  /* one timing for every hover in the panel */
+  /* one timing for every hover in the assistant */
   .assistant button,
   .assistant a { transition: color var(--duration-interaction) var(--ease-standard),
                              background-color var(--duration-interaction) var(--ease-standard),
@@ -708,8 +708,8 @@
   .assistant-empty[hidden] { display: none; }
   /* the mark: a four-point star in an accent gradient, lit from above, casting a short shadow */
   .assistant-mark {
-    width: var(--guide-mark);
-    height: var(--guide-mark);
+    width: var(--chat-mark);
+    height: var(--chat-mark);
     margin-bottom: var(--space-3);
     filter: drop-shadow(var(--shadow-mark-contact)) drop-shadow(var(--shadow-mark-cast));
   }
@@ -719,32 +719,32 @@
     width: 100%;
     height: 100%;
     background: var(--mark-gradient);
-    mask: var(--guide-mark-shape) center / contain no-repeat;
+    mask: var(--chat-mark-shape) center / contain no-repeat;
   }
   /* Two levels: the question a title, the options under it plain text
      (regular, not semibold), so the question leads. */
   .assistant-empty h3 {
     font: var(--type-title-small);
     letter-spacing: var(--type-title-small-tracking);
-    max-width: var(--guide-options);
+    max-width: var(--chat-proposals);
     margin: 0 0 var(--space-3);
     text-wrap: balance;
   }
 
-  /* options: stacked cards -- icon, then the question */
-  .assistant-options {
+  /* prompt proposals: stacked cards -- icon, then the question */
+  .assistant-proposals {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    width: min(100%, var(--guide-options));
+    width: min(100%, var(--chat-proposals));
     margin: 0;
     padding: 0;
     list-style-type: none;
   }
   /* The icon sits at the top, by the first line, however many lines the
      question takes; the question's first line is centred on the icon's
-     tile (--option-text-offset: half the tile, less half a line). */
-  .assistant-options button {
+     tile (--chat-proposal-text-offset: half the tile, less half a line). */
+  .assistant-proposals button {
     display: flex;
     align-items: flex-start;
     gap: var(--space-3);
@@ -753,10 +753,10 @@
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-3);
     /* A button bigger than a button, so it has volume, in three states:
-       resting, lifted under the pointer, and pressed flat into the panel.
+       resting, lifted under the pointer, and pressed flat into the assistant.
        In light mode only the shadow says it (the surfaces are all white);
        in dark mode, where shadows don't show, the surface does: a level
-       lighter when raised, two when lifted, the panel's own when pressed. */
+       lighter when raised, two when lifted, the assistant's own when pressed. */
     background-color: var(--bg-modal);
     box-shadow: var(--shadow-resting);
     color: var(--text-default);
@@ -766,10 +766,10 @@
                 box-shadow var(--duration-interaction) var(--ease-standard);
   }
   @media (hover: hover) {
-    .assistant-options button:hover { background-color: var(--bg-dropdown); box-shadow: var(--shadow-active); }
+    .assistant-proposals button:hover { background-color: var(--bg-dropdown); box-shadow: var(--shadow-active); }
   }
-  .assistant-options button:active { background-color: var(--bg-base); box-shadow: none; }
-  .assistant-options button > span:first-child {
+  .assistant-proposals button:active { background-color: var(--bg-base); box-shadow: none; }
+  .assistant-proposals button > span:first-child {
     display: grid;
     place-items: center;
     flex: none;
@@ -778,16 +778,16 @@
     border-radius: var(--radius-md);
     background: var(--fill-subtle);
   }
-  .assistant-options svg { width: var(--icon-size); height: var(--icon-size); }
-  .assistant-options strong {
+  .assistant-proposals svg { width: var(--icon-size); height: var(--icon-size); }
+  .assistant-proposals strong {
     display: block;
-    margin-top: var(--option-text-offset);
+    margin-top: var(--chat-proposal-text-offset);
     font: var(--type-chat);
     font-weight: var(--weight-ui);   /* a control, set at the chat's size */
     letter-spacing: var(--type-chat-tracking);
   }
 
-  /* Fades over the conversation's edges: the panel's own colour, shown
+  /* Fades over the conversation's edges: the assistant's own colour, shown
      only when there is more to scroll to in that direction (src/assistant/
      sets data-above / data-below). Opacity on a pseudo-element, not a
      border colour: smoother and cheaper to paint. */
@@ -801,7 +801,7 @@
     /* over everything in the conversation, positioned or not: a table's
        frame is positioned, and without this it was drawn over the top
        fade (which comes before it in the page) and cut it; under the
-       panel's chrome (tokens/effects.css: the panel's layers) */
+       app's chrome (tokens/effects.css: the assistant's layers) */
     z-index: var(--z-chat-fade);
     pointer-events: none;
     opacity: 0;
@@ -816,9 +816,9 @@
      scrolled text's end are rounded to the screen separately, so a
      sliver could show past the fade. So: a solid band (4px inside the
      conversation, a hairline outside it), and the curve after it at its
-     full length. The hairline outside is the panel's colour over the
-     panel (the header above; below, the input is drawn over it:
-     .assistant-composer is positioned for that). Two mask layers: the
+     full length. The hairline outside is the assistant's colour over the
+     app (the header above; below, the input is drawn over it:
+     .assistant-prompt-input is positioned for that). Two mask layers: the
      band, and the curve on the rest. */
   .assistant-thread::before,
   .assistant-thread::after {
@@ -930,7 +930,7 @@
    state are display: contents meanwhile, so their parts and the input
    can be ordered as one column; nothing in the markup moves. */
 @layer components {
-  @container assistant (min-width: 640px) {
+  @container beside (min-width: 640px) {
     .assistant-thread:has(> .assistant-empty:not([hidden])) {
       display: contents;
       & > .assistant-empty { display: contents; }
@@ -945,21 +945,21 @@
         margin: 0 var(--chat-padding-inline) var(--space-6);
         text-align: center;
       }
-      & .assistant-options {
+      & .assistant-proposals {
         order: 4;
         align-self: center;
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(var(--guide-option-min), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(var(--chat-proposal-min), 1fr));
         width: min(100% - 2 * var(--space-3), var(--chat-measure));
         margin: var(--space-4) 0 auto;
       }
-      & .assistant-options button {
+      & .assistant-proposals button {
         flex-direction: column;
         align-items: flex-start;
         height: 100%;
       }
-      & .assistant-options strong { margin-top: 0; }   /* under the icon, not beside it */
-      & ~ .assistant-composer { order: 3; }
+      & .assistant-proposals strong { margin-top: 0; }   /* under the icon, not beside it */
+      & ~ .assistant-prompt-input { order: 3; }
       & ~ .assistant-disclaimer { order: 5; }
     }
   }

@@ -7,11 +7,14 @@
    icons, and nothing to say when the AI cannot answer.
 
    Nothing in this folder imports from outside it (scripts/check-assistant.mjs
-   fails the build if one does). The panel around the app is the site's too:
+   fails the build if one does). The assistant around the app is the site's too:
    its markup, its styles, and window.AssistantShell. */
 
-/** A question offered before the first one is asked. */
-export interface Option { q: string; icon: string }
+/** A prompt proposal: a question the assistant offers. (What the visitor
+    sends is a prompt, and where they write it is the prompt input.) Under an
+    answer they travel as "suggestions", the name in the stream's header and in
+    the chats visitors have saved. */
+export interface Proposal { q: string; icon: string }
 /** A page an answer may show as a card under it, when it links to it. */
 export interface Card { href: string; title: string; sub?: string; thumb?: string }
 /** An answer written by hand (markdown, like the AI's). */
@@ -25,7 +28,7 @@ export interface Config {
   /** The input's placeholder once a chat has begun. */
   placeholder: string;
   /** The blank state: a title, and the questions under it. */
-  blank: { title: string; options: Option[] };
+  blank: { title: string; proposals: Proposal[] };
   /** Drawings by name, as raw SVG content (24 x 24). */
   icons: Record<string, { outline: string; filled?: string }>;
   /** Addresses outside the site an answer may link to. Pages of the site
@@ -43,7 +46,7 @@ export interface Config {
 const defaults: Config = {
   endpoints: { ask: '/api/ask', image: '/api/image', feedback: '/api/feedback' },
   placeholder: 'Ask a question',
-  blank: { title: 'What would you like to know?', options: [] },
+  blank: { title: 'What would you like to know?', proposals: [] },
   icons: {},
   links: null,
   cards: [],

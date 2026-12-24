@@ -1,11 +1,11 @@
-/* The assistant's panel, as React components.
+/* The assistant, as React components.
 
-   The same markup and classes as the panel in Layout.astro, which is what
+   The same markup and classes as the assistant in Layout.astro, which is what
    shows until this app has loaded, so src/assistant/assistant.css
    styles both; the markup each part expects is documented there. What is
    on screen is drawn from the state in store.ts.
 
-   Not React's: the panel itself (open, close, its size, the reader's
+   Not React's: the app itself (open, close, its size, the reader's
    place in the page) is public/js/assistant-shell.js, reached through
    window.AssistantShell; an answer's markdown and its word fade are
    stream.ts, which draws into a node handed to it. */
@@ -348,8 +348,8 @@ const REASONS = {
   up:   { title: 'Glad it helped! What was good?', reasons: ['Accurate', 'Clear', 'Quick', 'Something else'] },
   down: { title: 'Sorry about that. What went wrong?', reasons: ['Wrong or made up', 'Didn’t answer my question', 'Too long', 'Something else'] },
 };
-/* Feedback on an answer: a modal of this panel only (styles/components/
-   modal.css). The rest of the panel goes inert while it is open, the page
+/* Feedback on an answer: a modal of this app only (styles/components/
+   modal.css). The rest of the assistant goes inert while it is open, the page
    does not. Its content stays when it closes, so it fades out whole. */
 function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void }) {
   const last = useRef<Rated | null>(null);
@@ -367,7 +367,7 @@ function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void
     if (first) first.focus();
   }, [rated]);
   return (
-    <div className="panel-modal" data-feedback hidden={!rated} ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="app-modal" data-feedback hidden={!rated} ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <dialog open aria-modal="true" aria-labelledby="feedback-title">
         <form onSubmit={(e) => { e.preventDefault(); if (rated) sendFeedback(rated.m, picked, note.trim()); onClose(); }}>
           <header className="modal-header">
@@ -451,7 +451,7 @@ function MessageItem({ m, onRated, fresh = false }: { m: Message; onRated: (r: R
       {(m.text || []).map((t, i) => (m.from === 'user' ? <Inline key={i} text={t} /> : <p key={i}>{t}</p>))}
       {m.links && <ul className="assistant-links">{m.links.map((l) => <li key={l[1]}><a href={l[1]}>{l[0]}</a></li>)}</ul>}
       {m.suggestions && m.suggestions.length > 0 && (
-        <ul className="assistant-suggestions">
+        <ul className="assistant-answer-proposals">
           {m.suggestions.map((q) => <li key={q}><button type="button" onClick={() => ask(q)}><Icon name="arrow-follow" /><span>{q}</span></button></li>)}
         </ul>
       )}
@@ -482,7 +482,7 @@ function TurnItem({ turn }: { turn: Turn }) {
 /* The scroll model (the same as src/assistant/). The newest question is
    pinned to the TOP and the reply grows down into empty space below it,
    so the view never moves while an answer streams.
-     asked:   a full panel height of trailing space, then snap the
+     asked:   a full app height of trailing space, then snap the
               question to the top (two frames: commit, then paint).
      settled: just enough space to keep the question at the top of a
               short reply, or a resting tail under a long one.
@@ -560,11 +560,11 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     const types = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
     types.forEach((t) => L.addEventListener(t, taken, { passive: true }));
     L.addEventListener('scroll', s.updateJumpSoon, { passive: true });
-    // the panel resized, or the input grown: the text wraps anew, so what
+    // the assistant resized, or the input grown: the text wraps anew, so what
     // is hidden above and below changes without a scroll
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(s.updateJumpSoon) : null;
     sizes?.observe(L);
-    shell().opened = s.updateJumpSoon;   // the panel was opened: the jump button may be due
+    shell().opened = s.updateJumpSoon;   // the assistant was opened: the jump button may be due
     const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
     window.addEventListener('pagehide', leave);
     return () => {
@@ -590,8 +590,8 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
   useEffect(() => { first.current = false; }, []);
 
   // Links in the chat. A go link on this page: the assistant's move again.
-  // Any other link of this site, on a phone, where the panel covers the
-  // page: the panel slides away first, then the page goes.
+  // Any other link of this site, on a phone, where the assistant covers the
+  // page: the assistant slides away first, then the page goes.
   const onClick = (e: MouseEvent<HTMLOListElement>) => {
     const a = (e.target as Element).closest && (e.target as Element).closest<HTMLAnchorElement>('a[href]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -602,7 +602,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     if (!phone.matches || !shell().isOpen()) return;
     e.preventDefault();
     shell().setOpen(false);
-    setTimeout(() => location.assign(u.pathname + u.search + u.hash), shell().panelMs());
+    setTimeout(() => location.assign(u.pathname + u.search + u.hash), shell().appMs());
   };
 
   const blank = blankState();
@@ -613,8 +613,8 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
       <section className="assistant-empty" aria-labelledby="guide-empty-title" hidden={has}>
         <span className="assistant-mark" aria-hidden="true" />
         <h3 id="guide-empty-title" data-empty-title>{blank.title}</h3>
-        <ul className="assistant-options" data-empty-options>
-          {blank.options.map((o) => (
+        <ul className="assistant-proposals" data-proposals>
+          {blank.proposals.map((o) => (
             <li key={o.q}>
               <button type="button" data-q={o.q} onClick={() => ask(o.q)}>
                 <span>{o.icon === 'sparkle' ? <Star /> : <Icon name={o.icon} />}</span>
@@ -679,7 +679,7 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
   );
 }
 
-function Composer({ state, inert, input }: { state: State; inert: boolean; input: RefObject<HTMLTextAreaElement | null> }) {
+function PromptInput({ state, inert, input }: { state: State; inert: boolean; input: RefObject<HTMLTextAreaElement | null> }) {
   const { turn, shot, chat } = state;
   const [value, setValue] = useState(() => view().draft || '');
   const [dropping, setDropping] = useState(false);
@@ -701,19 +701,19 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   useEffect(() => {
     const leave = () => saveView({ draft: draft.current });
     window.addEventListener('pagehide', leave);
-    // A screenshot dropped anywhere on the panel; the input lights while one is over it.
-    const panel = document.getElementById('assistant')!;
+    // A screenshot dropped anywhere on the assistant; the input lights while one is over it.
+    const app = document.getElementById('assistant')!;
     let drags = 0;
     const enter = (e: DragEvent) => { if (carriesImage(e)) { drags++; setDropping(true); } };
     const over = (e: DragEvent) => { if (carriesImage(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
     const out = (e: DragEvent) => { if (carriesImage(e) && --drags <= 0) { drags = 0; setDropping(false); } };
     const drop = (e: DragEvent) => { drags = 0; setDropping(false); if (carriesImage(e)) { e.preventDefault(); take(e.dataTransfer!.files[0], focus); } };
-    panel.addEventListener('dragenter', enter); panel.addEventListener('dragover', over);
-    panel.addEventListener('dragleave', out); panel.addEventListener('drop', drop);
+    app.addEventListener('dragenter', enter); app.addEventListener('dragover', over);
+    app.addEventListener('dragleave', out); app.addEventListener('drop', drop);
     return () => {
       window.removeEventListener('pagehide', leave);
-      panel.removeEventListener('dragenter', enter); panel.removeEventListener('dragover', over);
-      panel.removeEventListener('dragleave', out); panel.removeEventListener('drop', drop);
+      app.removeEventListener('dragenter', enter); app.removeEventListener('dragover', over);
+      app.removeEventListener('dragleave', out); app.removeEventListener('drop', drop);
     };
   }, []);
 
@@ -753,7 +753,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   };
 
   return (
-    <form className="assistant-composer" inert={inert} data-busy={busy ? '' : undefined} data-dropping={dropping ? '' : undefined}
+    <form className="assistant-prompt-input" inert={inert} data-busy={busy ? '' : undefined} data-dropping={dropping ? '' : undefined}
       onSubmit={(e) => { e.preventDefault(); if (busy) stop(); else send(); }}>
       <Picks picks={state.picks} then={focus} />
       {/* A screenshot pasted, picked, or dropped, until it is sent or removed. */}
@@ -807,7 +807,7 @@ function Composer({ state, inert, input }: { state: State; inert: boolean; input
   );
 }
 
-// ---- the panel's inside ----
+// ---- the assistant's inside ----
 export function Assistant() {
   const state = useAssistant();
   const [rated, setRated] = useState<Rated | null>(null);
@@ -815,7 +815,7 @@ export function Assistant() {
   const focusInput = () => input.current?.focus({ preventScroll: true });
   const closeFeedback = () => setRated(null);
   const open = useRef(false); open.current = !!rated;
-  // closed: focus goes back to the thumb that opened it (once the panel is no longer inert)
+  // closed: focus goes back to the thumb that opened it (once the assistant is no longer inert)
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (rated) opener.current = rated.opener;
@@ -824,7 +824,7 @@ export function Assistant() {
   useEffect(() => {
     const s = shell();
     s.focusInput = focusInput;
-    // Escape closes the innermost layer first: the feedback dialog, then the panel.
+    // Escape closes the innermost layer first: the feedback dialog, then the assistant.
     s.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
     s.specimen = (spec: Parameters<typeof playSpecimen>[0], from: HTMLElement) => { s.setOpen(true, from); playSpecimen(spec); };
     return () => { s.focusInput = s.escape = s.specimen = null; };
@@ -833,7 +833,7 @@ export function Assistant() {
     <>
       <Header state={state} inert={!!rated} focusInput={focusInput} />
       <Thread state={state} inert={!!rated} onRated={setRated} />
-      <Composer state={state} inert={!!rated} input={input} />
+      <PromptInput state={state} inert={!!rated} input={input} />
       <p className="assistant-disclaimer" inert={!!rated}>AI can make mistakes. Check what matters.</p>
       <Feedback rated={rated} onClose={closeFeedback} />
     </>

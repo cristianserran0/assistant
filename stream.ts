@@ -292,7 +292,7 @@ export function renderInline(parent, text) {
 // assistant.css). Runs of "- " or "1. " lines become a list even straight
 // after a sentence with no blank line (models write it that way); other
 // lines gather into paragraphs, and a blank line ends one. Headings are
-// h3 (# and ##) and h4 (### and smaller): the panel's own title is the h2.
+// h3 (# and ##) and h4 (### and smaller): the assistant's own title is the h2.
 var BULLET = /^\s*[-*•]\s+/, NUMBER = /^\s*\d+[.)]\s+/, FENCE = /^\s*```\s*([\w+#.-]*)\s*$/,
     RULE = /^\s*([-*_])(\s*\1){2,}\s*$/, QUOTE = /^\s*>\s?(.*)$/, HEADING = /^\s*(#{1,6})\s+(.*)$/,
     ROW = /^\s*\|/, DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;

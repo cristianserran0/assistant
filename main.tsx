@@ -2,8 +2,8 @@
 
    Loaded on every page by Layout.astro, which hands it this site's
    configuration (src/data/assistant-site.ts). It takes over the inside of the
-   panel (<aside id="assistant">), which until now showed the markup the
-   page came with; the panel itself is run by public/js/assistant-shell.js,
+   app (<aside id="assistant">), which until now showed the markup the
+   page came with; the app itself is run by public/js/assistant-shell.js,
    which was there first.
 
    Taking over must not cost the visitor anything: what they typed into
@@ -20,10 +20,10 @@ const VIEW = 'guide-view';   // the draft and the chat's scroll, kept from page 
 /** `site`: what the site gives the assistant (config.ts). */
 export function mount(site?: Partial<Config>) {
   configure(site);
-  const panel = document.getElementById('assistant');
+  const app = document.getElementById('assistant');
   const shell = window.AssistantShell;
-  if (!panel || !shell) return;
-  const was = panel.querySelector<HTMLTextAreaElement>('.assistant-composer textarea');
+  if (!app || !shell) return;
+  const was = app.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
   const typed = was ? was.value : '';
   const focused = !!was && document.activeElement === was;
   const caret = was ? [was.selectionStart, was.selectionEnd] : null;
@@ -38,8 +38,8 @@ export function mount(site?: Partial<Config>) {
       sessionStorage.setItem(VIEW, JSON.stringify({ ...view, draft: pending ? '' : typed }));
     } catch { /* no storage: the draft is lost, nothing else */ }
   }
-  flushSync(() => { createRoot(panel).render(<Assistant />); });
-  const now = panel.querySelector<HTMLTextAreaElement>('.assistant-composer textarea');
+  flushSync(() => { createRoot(app).render(<Assistant />); });
+  const now = app.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
   if (focused && now) {
     now.focus({ preventScroll: true });
     if (caret && !pending) now.setSelectionRange(caret[0], caret[1]);
