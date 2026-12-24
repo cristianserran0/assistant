@@ -1,48 +1,58 @@
-/* The assistant's chat as a React app: the entry.
+/* The assistant, started in a page:
 
-   Loaded on every page by Layout.astro, which hands it this site's
-   configuration (src/data/assistant-site.ts). It takes over the inside of the
-   app (<aside id="assistant">), which until now showed the markup the
-   page came with; the app itself is run by public/js/assistant-host.js,
-   which was there first.
+     import { mount } from '…/main';
+     const controls = mount(element, config, host);
 
-   Taking over must not cost the visitor anything: what they typed into
-   the page's own input, the cursor's place in it, and a question they
-   already sent (host.pending) are carried across. */
+   `element` is the space it is given (class "assistant"); config.ts says what
+   it may be told, and host.ts what the page may do for it and gets back.
+
+   The element may already hold the first screen (first.tsx), drawn when the
+   page was built, with waiting.js looking after it. Taking over must then not
+   cost the visitor anything: what they typed, the cursor's place in it, and a
+   question already sent or picked are carried across. */
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { Assistant } from './Assistant';
-import { ask } from './store';
+import { Assistant, inside } from './Assistant';
+import { ask, newChat, playSpecimen } from './store';
 import { configure, type Config } from './config';
+import { setHost, type Controls, type Host } from './host';
 
 const VIEW = 'assistant-view';   // the draft and the chat's scroll, kept from page to page (Assistant.tsx)
 
-/** `site`: what the site gives the assistant (config.ts). */
-export function mount(site?: Partial<Config>) {
+export function mount(element: HTMLElement, site?: Partial<Config>, page?: Host): Controls {
   configure(site);
-  const app = document.getElementById('assistant');
-  const host = window.AssistantHost;
-  if (!app || !host) return;
-  const was = app.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
+  setHost(page);
+  const was = element.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
   const typed = was ? was.value : '';
   const focused = !!was && document.activeElement === was;
   const caret = was ? [was.selectionStart, was.selectionEnd] : null;
-  // a topic picked from the blank state (its question), or what was typed and sent
-  const picked = typeof host.pending === 'string' ? host.pending : '';
-  const pending = host.pending === true && !!typed.trim();
-  host.pending = false;
+  // waiting.js: a question picked, or "" for what was typed and sent
+  const asked = element.getAttribute('data-asked');
+  const sent = asked === '' && !!typed.trim();
+  element.removeAttribute('data-asked');
+  element.removeAttribute('data-waiting');
   if (typed) {
     // the input's own draft, where the app looks for it; a sent question is not a draft
     try {
       const view = JSON.parse(sessionStorage.getItem(VIEW) || '{}') || {};
-      sessionStorage.setItem(VIEW, JSON.stringify({ ...view, draft: pending ? '' : typed }));
+      sessionStorage.setItem(VIEW, JSON.stringify({ ...view, draft: sent ? '' : typed }));
     } catch { /* no storage: the draft is lost, nothing else */ }
   }
-  flushSync(() => { createRoot(app).render(<Assistant />); });
-  const now = app.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
+  flushSync(() => { createRoot(element).render(<Assistant />); });
+  const now = element.querySelector<HTMLTextAreaElement>('.assistant-prompt-input textarea');
   if (focused && now) {
     now.focus({ preventScroll: true });
-    if (caret && !pending) now.setSelectionRange(caret[0], caret[1]);
+    if (caret && !sent) now.setSelectionRange(caret[0], caret[1]);
   }
-  if (pending) ask(typed); else if (picked) ask(picked);
+  if (sent) ask(typed); else if (asked) ask(asked);
+  return {
+    focus: () => inside.focus(),
+    ask, newChat,
+    quote: (text) => inside.quote(text),
+    full: () => inside.full(),
+    escape: () => inside.escape(),
+    shown: () => inside.shown(),
+    play: playSpecimen,
+  };
 }
+export type { Config, Controls, Host };

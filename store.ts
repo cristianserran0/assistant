@@ -13,15 +13,9 @@
    The stream itself (pacing, the word fade, the markdown) is stream.ts. */
 import { useSyncExternalStore } from 'react';
 import { config, type Specimen } from './config';
+import { host } from './host';
 import { offline, type Message } from './data';
 import { stream } from './stream';
-
-declare global {
-  interface Window {
-    AssistantHost: any;
-    Visits?: { on: boolean };
-  }
-}
 
 /** `name`: what the visitor called it, if they did; never sent anywhere. */
 export interface Chat { id: string; name?: string; kept: boolean; updated: number; messages: Message[]; specimen?: boolean }
@@ -47,17 +41,19 @@ export const LIMIT = 12000;       // characters of a question (worker/index.js, 
 export const SHOW_FROM = 10000;   // the count shows from here
 const MAX_CHATS = 20;
 
-const local = window.localStorage, session = window.sessionStorage;
-export function store(area: Storage, k: string, v: string | null) { try { v === null ? area.removeItem(k) : area.setItem(k, v); } catch { /* private mode: nothing is kept */ } }
-export function read(area: Storage, k: string) { try { return area.getItem(k); } catch { return null; } }
+/* (There is no browser when the first screen is drawn: first.tsx.) */
+const browser = typeof window !== 'undefined';
+const local = browser ? window.localStorage : null, session = browser ? window.sessionStorage : null;
+export function store(area: Storage | null, k: string, v: string | null) { try { v === null ? area!.removeItem(k) : area!.setItem(k, v); } catch { /* private mode: nothing is kept */ } }
+export function read(area: Storage | null, k: string) { try { return area!.getItem(k); } catch { return null; } }
 function parse<T>(v: string | null): T | null { try { return v ? JSON.parse(v) : null; } catch { return null; } }
 export { local, session };
 
-function newId() { return window.crypto && crypto.randomUUID ? crypto.randomUUID() : null; }
+function newId() { return globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : null; }
 export function blankChat(specimen = false): Chat {
   return { id: newId() || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2), kept: false, updated: 0, messages: [], specimen };
 }
-function tracking() { return !!(window.Visits && window.Visits.on); }
+function tracking() { return !!host().recorded?.(); }
 
 function load(): State {
   let chats = parse<Chat[]>(read(session, 'agent-chats')) || [];
@@ -72,7 +68,7 @@ let state = load();
 const listeners = new Set<() => void>();
 function set(patch: Partial<State>) { state = { ...state, ...patch }; listeners.forEach((l) => l()); }
 export function useAssistant(): State {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state, () => state);
 }
 export const getState = () => state;
 
@@ -119,14 +115,14 @@ function history() {
 }
 // The page always goes with a question (its address and the section in
 // view; the Worker has the text), with the parts the visitor pointed at.
-// Pages the assistant has no index of send none (the host says which).
+// A page the assistant has no knowledge of sends none (host.ts, lookingAt).
 function pageContext() {
-  const host = window.AssistantHost;
   // what goes as its own text: a selection, an earlier answer, a control, a part of a page with no index
   const quotes = state.picks.filter((p) => p.quote).map((p) => ({ kind: p.kind || 'selection', text: p.quote }));
-  if (!host.indexed) return quotes.length ? { quotes } : null;
+  const place = host().lookingAt?.();
+  if (!place) return quotes.length ? { quotes } : null;
   return {
-    ...host.lookingAt(),
+    ...place,
     picks: state.picks.filter((p) => !p.quote).map(({ heading, part }) => ({ heading, part })),
     quotes,
   };
@@ -196,7 +192,7 @@ function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pag
       const went = go ? { name: go[1], href: go[2] } : null;
       if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went, suggestions: written ? written.suggestions : follow });
       set({ settled: state.settled + 1 });
-      if (went) window.AssistantHost.goTo(went.href);
+      if (went) { const { goTo } = host(); goTo ? goTo(went.href) : location.assign(went.href); }
     },
     onError(kind: string) {
       const m = offline(kind, q);

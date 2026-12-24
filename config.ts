@@ -2,13 +2,13 @@
 
    The app in this folder knows nothing of the site it is on: no page, no
    name, no address. Everything of the site's comes in here, once, through
-   mount(site) (main.tsx). Every part is optional: with none, the assistant
+   mount() (main.tsx). Every part is optional: with none, the assistant
    still asks the AI and shows its answers, with no topics, no cards, no
    icons, and nothing to say when the AI cannot answer.
 
-   Nothing in this folder imports from outside it (scripts/check-assistant.mjs
-   fails the build if one does). The assistant around the app is the site's too:
-   its markup, its styles, and window.AssistantHost. */
+   What the page around the assistant does for it is host.ts. Nothing in
+   this folder imports from outside it (scripts/check-assistant.mjs fails the
+   build if one does). */
 
 /** A prompt proposal: a question the assistant offers. (What the visitor
     sends is a prompt, and where they write it is the prompt input.) Under an

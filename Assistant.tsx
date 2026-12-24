@@ -1,45 +1,45 @@
 /* The assistant, as React components.
 
-   The same markup and classes as the assistant in Layout.astro, which is what
-   shows until this app has loaded, so src/assistant/assistant.css
-   styles both; the markup each part expects is documented there. What is
-   on screen is drawn from the state in store.ts.
+   What is on screen is drawn from the state in store.ts, and styled by
+   assistant.css, where the markup each part expects is documented. The same
+   components draw the first screen into the page when it is built
+   (first.tsx), so what shows before this has loaded is not a copy.
 
-   Not React's: the app itself (open, close, its size, the reader's
-   place in the page) is public/js/assistant-host.js, reached through
-   window.AssistantHost; an answer's markdown and its word fade are
-   stream.ts, which draws into a node handed to it. */
+   Not React's: where the assistant sits and what the page does for it
+   (host.ts), and an answer's markdown and its word fade (stream.ts), which
+   is drawn into a node handed to it. */
 import { createPortal, flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { config } from './config';
+import { host, safe, type Controls } from './host';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
-import { blankState, cardsFor, plainOf, here, type Message } from './data';
+import { blankState, cardsFor, plainOf, type Message } from './data';
 import {
-  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, playSpecimen, rate, read, removePick, renameChat, sendFeedback,
+  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, rate, read, removePick, renameChat, sendFeedback,
   session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type State, type Turn,
 } from './store';
 
-const host = () => window.AssistantHost;
-const phone = window.matchMedia('(max-width: 663px)');
+/* What the page can ask of the app (host.ts, Controls), filled in by the
+   components as they mount. */
+export const inside: Pick<Controls, 'focus' | 'escape' | 'shown' | 'quote' | 'full'> = {
+  focus() {}, escape: () => false, shown() {}, quote() {}, full: () => null,
+};
 
 // Carried across pages for the session: where the conversation was
-// scrolled to, and anything half-typed (the same record as src/assistant/).
+// scrolled to, and anything half-typed (read on arrival: main.tsx).
 const VIEW = 'assistant-view';
 function view(): { top?: number; bottom?: boolean; draft?: string } { try { return JSON.parse(read(session, VIEW) || '') || {}; } catch { return {}; } }
 function saveView(patch: object) { store(session, VIEW, JSON.stringify({ ...view(), ...patch })); }
 
 // ---- icons ----
-// The site's set (config.ts). The drawings are raw SVG, so they go in
-// through the page's one Trusted Types policy ("icons"), never through
-// React: only the site's own drawings, nothing a visitor or the model
-// wrote.
+// The site's set (config.ts). The drawings are raw SVG, so they pass through
+// the page's Trusted Types policy (host.ts, html): only the site's own
+// drawings, nothing a visitor or the model wrote.
 function Icon({ name, twin = false, filled = false, ...rest }: { name: string; twin?: boolean; filled?: boolean; [key: string]: unknown }) {
   const d = config().icons[name] || { outline: '' };
   const html = twin && d.filled ? '<g class="icon-outline">' + d.outline + '</g><g class="icon-filled">' + d.filled + '</g>'
     : filled && d.filled ? d.filled : d.outline;
-  const ref = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => { if (ref.current) ref.current.innerHTML = host().iconHTML(html); }, [html]);
-  return <svg ref={ref} className="icon" viewBox="0 0 24 24" aria-hidden="true" data-angular={/^(arrow|chevron)-/.test(name) ? '' : undefined} {...rest} />;
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" data-angular={/^(arrow|chevron)-/.test(name) ? '' : undefined} {...rest} dangerouslySetInnerHTML={{ __html: safe(html) }} />;
 }
 /** The assistant's own four-point star. */
 function Star(props: { className?: string }) {
@@ -55,7 +55,7 @@ function iconNode(name: string): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'icon'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
   if (/^(arrow|chevron)-/.test(name)) svg.setAttribute('data-angular', '');
-  svg.innerHTML = host().iconHTML((config().icons[name] || { outline: '' }).outline);
+  svg.innerHTML = safe((config().icons[name] || { outline: '' }).outline);
   return svg;
 }
 // ---- text drawn by stream.ts into a node of ours ----
@@ -250,7 +250,7 @@ function ChatList({ state, focusInput, picked }: { state: State; focusInput: () 
 function useRail(): HTMLElement | null {
   const [rail, setRail] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const el = host().rail as HTMLElement | undefined;
+    const el = host().rail;
     if (!el) return;
     const look = () => setRail(el.getClientRects().length ? el : null);
     look();
@@ -264,13 +264,13 @@ function useRail(): HTMLElement | null {
 function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
   const { chats, chat } = state;
   const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null);
+  const { close, closeKeys } = host();
   useEffect(() => {
     const a = chatsMenu.current!, b = moreMenu.current!;
     const onA = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(a, title.current!, 'left'); };
     const onB = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(b, more.current!, 'right'); };
     a.addEventListener('beforetoggle', onA); b.addEventListener('beforetoggle', onB);
-    if (close.current) host().closeKeys(close.current);   // "Esc" in the Close button's tooltip
     return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
   }, []);
   const [renaming, setRenaming] = useState<string | null>(null);   // the id of the chat being renamed
@@ -317,8 +317,8 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
               onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
-        {host().setOpen && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
-          ref={close} onClick={() => host().setOpen(false)}>
+        {close && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
+          data-shortcut={closeKeys?.show} aria-keyshortcuts={closeKeys?.aria} onClick={() => close()}>
           <Icon name="close" />
         </button>}
       </div>
@@ -595,7 +595,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     // is hidden above and below changes without a scroll
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(s.updateJumpSoon) : null;
     sizes?.observe(L);
-    host().opened = s.updateJumpSoon;   // the assistant was opened: the jump button may be due
+    inside.shown = s.updateJumpSoon;   // opened: the jump button may be due
     const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
     window.addEventListener('pagehide', leave);
     return () => {
@@ -620,22 +620,14 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
   useEffect(() => { if (!first.current) scroll.current!.updateJumpSoon(); }, [turn]);   // the view itself never moves
   useEffect(() => { first.current = false; }, []);
 
-  // Links in the chat. A go link on this page: the assistant's move again.
-  // Any other link of this site, on a phone, where the assistant covers the
-  // page: the assistant slides away first, then the page goes.
+  // Links in the chat: the page may have its own way of following one of its
+  // own (host.ts, follow).
   const onClick = (e: MouseEvent<HTMLOListElement>) => {
     const a = (e.target as Element).closest && (e.target as Element).closest<HTMLAnchorElement>('a[href]');
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     const u = new URL(a.href);
     if (u.origin !== location.origin) return;            // LinkedIn, email: as they are
-    // a host with a place of its own for pages (a panel) opens it there
-    if (host().show && !a.target) { e.preventDefault(); host().show(u.pathname + u.hash); return; }
-    const samePage = u.pathname.replace(/\/?$/, '/') === here;
-    if (a.hasAttribute('data-go') && samePage) { e.preventDefault(); host().goTo(a.getAttribute('href')); return; }
-    if (!phone.matches || !host().isOpen || !host().isOpen()) return;
-    e.preventDefault();
-    host().setOpen(false);
-    setTimeout(() => location.assign(u.pathname + u.search + u.hash), host().ms());
+    if (host().follow?.(u.pathname + u.search + u.hash, { go: a.hasAttribute('data-go') })) e.preventDefault();
   };
 
   const blank = blankState();
@@ -712,30 +704,29 @@ function Picks({ picks, then }: { picks: State['picks']; then: () => void }) {
   );
 }
 
+const FULL = 'Up to ' + PICKS + ' pieces of context';
 function PromptInput({ state, inert, input }: { state: State; inert: boolean; input: RefObject<HTMLTextAreaElement | null> }) {
   const { turn, shot, chat } = state;
   const [value, setValue] = useState(() => view().draft || '');
   const [dropping, setDropping] = useState(false);
   const [picking, setPicking] = useState(false);
+  const { pick } = host();
   const full = state.picks.length >= PICKS;
   const pickButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const draft = useRef(value); draft.current = value;
   const focus = () => input.current?.focus({ preventScroll: true });
   const room = useRef(true); room.current = !full;
-  // Selected text, from the selection's menu (the host): one more chip.
+  // Text selected on the page: one more chip.
   useEffect(() => {
-    const s = host();
-    s.onQuote = (quote: string) => { addPick({ heading: '', part: '', label: quote, quote, kind: 'selection' }); focus(); };
-    s.canQuote = () => room.current;
-    s.quoteFull = 'Up to ' + PICKS + ' pieces of context';
-    return () => { s.onQuote = s.canQuote = undefined; };
+    inside.quote = (quote) => { addPick({ heading: '', part: '', label: quote, quote, kind: 'selection' }); focus(); };
+    inside.full = () => (room.current ? null : FULL);
   }, []);
   useEffect(() => {
     const leave = () => saveView({ draft: draft.current });
     window.addEventListener('pagehide', leave);
     // A screenshot dropped anywhere on the assistant; the input lights while one is over it.
-    const app = document.getElementById('assistant')!;
+    const app = input.current!.closest<HTMLElement>('.assistant')!;
     let drags = 0;
     const enter = (e: DragEvent) => { if (carriesImage(e)) { drags++; setDropping(true); } };
     const over = (e: DragEvent) => { if (carriesImage(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
@@ -798,7 +789,7 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
         </button>
       </figure>
       <textarea rows={2} aria-label="Message" ref={input} value={value}
-        placeholder={chat.messages.length || turn ? config().placeholder : 'Something else…'}
+        placeholder={chat.messages.length || turn ? config().placeholder : 'Something else…'} data-placeholder-chat={config().placeholder}
         aria-invalid={over ? true : undefined} aria-describedby={counting ? 'assistant-count' : undefined}
         onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
       <div>
@@ -810,16 +801,16 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
         {/* Point at a part of the page, to ask about it (the host runs the picking). */}
         {/* At the limit it stays reachable and says why (its name is its
             tooltip); nothing is picked until a chip is removed. */}
-        {host().pick && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
-          aria-label={full ? 'Up to ' + PICKS + ' pieces of context' : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
+        {pick && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
+          aria-label={full ? FULL : 'Pick from the page'} aria-pressed={picking} aria-disabled={full ? true : undefined}
           data-pick ref={pickButton}
           onClick={(e) => {
             if (full && !picking) return;
             setPicking(!picking);
-            host().pick((found: State['picks'][number] | null, how?: string) => {
+            pick((found, how) => {
               const room = found ? addPick(found) : true;
               // picked with Shift held: the picking goes on, until the last one that fits
-              if (how === 'more') { if (!room) host().pick(() => {}); return; }
+              if (how === 'more') { if (!room) pick(() => {}, false); return; }
               setPicking(false);
               if (found) focus(); else if (how === 'escape') pickButton.current?.focus();
             }, e.detail === 0);
@@ -855,13 +846,9 @@ export function Assistant() {
     else if (opener.current) { opener.current.focus(); opener.current = null; }
   }, [rated]);
   useEffect(() => {
-    const s = host();
-    s.focusInput = focusInput;
-    s.ask = ask; s.newChat = newChat;
+    inside.focus = focusInput;
     // Escape closes the innermost layer first: the feedback dialog, then the assistant.
-    s.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
-    s.specimen = (spec: Parameters<typeof playSpecimen>[0], from: HTMLElement) => { s.setOpen?.(true, from); playSpecimen(spec); };
-    return () => { s.focusInput = s.escape = s.specimen = s.ask = s.newChat = null; };
+    inside.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
   }, []);
   return (
     <>

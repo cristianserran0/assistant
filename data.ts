@@ -26,7 +26,7 @@ export interface Message {
   id?: string | null;
 }
 
-export const here = location.pathname.replace(/\/?$/, '/');
+export const here = () => location.pathname.replace(/\/?$/, '/');
 
 export function blankState(): { title: string; proposals: Proposal[] } { return config().blank; }
 
@@ -62,7 +62,7 @@ export function cardsFor(m: Message): Card[] {
   while ((hit = re.exec(md)) && found.length < 3) {
     const path = hit[1].replace(/\/?$/, '/');
     const p = all.find((x) => x.href === path);
-    if (p && path !== here && !found.includes(p)) found.push(p);
+    if (p && path !== here() && !found.includes(p)) found.push(p);
   }
   return found;
 }
