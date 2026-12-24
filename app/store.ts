@@ -128,7 +128,7 @@ function pageContext() {
   };
 }
 
-export function ask(text: string) {
+export function ask(text: string, skill?: string) {
   const q = text.trim(), pasted = state.shot;
   if ((!q && !pasted) || state.turn || q.length > LIMIT) return false;
   const chatId = state.chat.id;
@@ -142,10 +142,10 @@ export function ask(text: string) {
   if (state.picks.length) asked.context = state.picks.map((p) => ({ label: p.label, kind: p.kind }));
   sayTo(chatId, asked);
   set({ shot: null, picks: [], asked: state.asked + 1 });
-  if (pasted) { readShot(chatId, asked, pasted, q, page); return true; }
+  if (pasted) { readShot(chatId, asked, pasted, q, page, skill); return true; }
   // "assistant patterns: short" / "assistant patterns: full": a specimen, in this chat
   const test = q.toLowerCase().match(/^assistant patterns:\s*(\w+)$/);
-  streamAnswer(q, test ? config().specimens[test[1]] : undefined, page);
+  streamAnswer(q, test ? config().specimens[test[1]] : undefined, page, skill);
   return true;
 }
 
@@ -163,7 +163,7 @@ export function playSpecimen(s: Specimen) {
 // while the assistant works ("Thinking", then "Reading Home and About" once
 // the Worker says what it read). The first revealed word settles it into
 // the past tense, and the answer grows under it.
-function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pageContext> = pageContext()) {
+function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pageContext> = pageContext(), skill?: string) {
   const chatId = state.chat.id;
   const id = written ? null : newId();
   let readList: { title: string; path: string }[] = [], started = false, follow: string[] | undefined;
@@ -174,7 +174,7 @@ function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pag
     url: config().endpoints.ask,
     text: written ? written.answer : undefined,
     read: written ? written.read : undefined,
-    body: { messages: history(), page, id, chat: tracking() ? chatId : null, track: tracking() },
+    body: { messages: history(), page, skill, id, chat: tracking() ? chatId : null, track: tracking() },
     onRead(list: typeof readList) {
       readList = list;
       if (!started && list.length) turn({ step: 'Reading the website', doing: 'read' });
@@ -215,7 +215,7 @@ function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pag
 // A screenshot: the Worker has a vision model read its text (/api/image)
 // once; that text goes with the question, to the AI and in the chat's
 // history. The picture itself is never stored: only its thumbnail.
-function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page: ReturnType<typeof pageContext>) {
+function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page: ReturnType<typeof pageContext>, skill?: string) {
   const controller = new AbortController();
   set({ turn: { step: 'Reading the screenshot', doing: 'shot', working: true, shown: null, ages: [] } });
   stopTurn = () => controller.abort();
@@ -229,7 +229,7 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page:
       const text = String(j.text || '').trim();
       patchMessage(chatId, asked, { shotText: text });
       if (!text) throw new Error('empty');
-      streamAnswer(q || 'Here is a screenshot.', undefined, page);
+      streamAnswer(q || 'Here is a screenshot.', undefined, page, skill);
     })
     .catch((err) => {
       end();
@@ -239,7 +239,7 @@ function readShot(chatId: string, asked: Message, pasted: Shot, q: string, page:
       // from the visitor gets one answer. A picture alone has nothing to ask.
       if (q) {
         sayTo(chatId, { from: 'assistant', offline: true, text: ['I couldn’t read the screenshot just now, so this answer is without it.'] });
-        streamAnswer(q, undefined, page);
+        streamAnswer(q, undefined, page, skill);
         return;
       }
       sayTo(chatId, { from: 'assistant', offline: true, text: ['I couldn’t read the screenshot just now. You can paste its text instead.'] });

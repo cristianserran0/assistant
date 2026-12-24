@@ -4,7 +4,8 @@
    system    the rules and standing facts, as the system prompt's start
    sources   where its knowledge comes from: one or more objects with
                search(question, { except, max, chars }) -> entries
-                 [{ path, page, title, text }]  (path and page may be null)
+                 [{ path, page, title, text, at }]  (path and page may be null;
+                 `at`, optional, is the address of the section itself)
                read(path) -> { path, title, name, sections: [{ heading, text }] } | null
              Either may be async. It can be code in the same Worker, or a
              site behind an MCP server: mcpSource() (mcp-source.js).
@@ -17,8 +18,13 @@
              | null. An answer written ahead for this exact question:
              sent down the same stream, recorded with the outcome
              "written", and the model is not called.
-   mock      { answer(question), shot, a2a }: canned replies for local
-             development (MOCK_AI=1)
+   skills    how to do a task well, for the questions that need it
+             (skills.js): a list, or a function that gives one, async or not
+             (mcpSkills(), mcp-source.js, for those of another tool)
+   origin    the site's address, for the links in an answer to another agent
+   mock      { answer(question), shot, a2a, skill(question) }: canned replies
+             for local development (MOCK_AI=1); `skill` is what the model
+             would write for a skill whose answer is made of evidence
 
    and gets back { ask, image, a2a }: handlers for a POST each.
 
@@ -36,6 +42,8 @@
    - A per-caller rate limit.
    - Short answers (maxTokens) and a short history window.
    The browser never talks to the model: the AI binding is server-side only. */
+
+import { pick, gather, evidencePrompt, evidenceWriter, rewritten } from './skills.js';
 
 const HISTORY = 12;            // turns replayed; more adds latency and cost, little else
 const MAX_CHARS = 6000;        // per earlier message in the chat, and a screenshot's text
@@ -59,7 +67,7 @@ export const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-export function assistant({ system, sources = [], model, vision, modelOptions = {}, maxTokens = 600, a2aNote = '', keep, quick, mock = {} }) {
+export function assistant({ system, sources = [], model, vision, modelOptions = {}, maxTokens = 600, a2aNote = '', keep, quick, skills = [], origin = '', mock = {} }) {
   /* The entries that best match the question, from every source in turn,
      within FOUND_MAX and FOUND_CHARS together. A source that fails is
      skipped: the answer is then written from the rest. */
@@ -193,12 +201,36 @@ ${text}
   }
 
   /** Everything the model is told for one question: for tests, and for
-      the two handlers below. */
+      the handlers below. */
   async function prompt(question, page) {
     const more = await found(question, page);
     const p = await pageAt(page);
     return { system: system + more.text + looking(page, p), read: readList(p, more.picked) };
   }
+
+  /* The skill for a question, if there is one: `named` by the page, or one
+     that says the question is for it. A list that can't be had (another
+     tool's, over MCP) is no skills, and the question is answered as usual. */
+  async function skillFor(question, named) {
+    let list = [];
+    try { list = (typeof skills === 'function' ? await skills({ question, named }) : skills) || []; }
+    catch (err) { console.error('assistant: the skills could not be had', err); }
+    return pick(list, question, named);
+  }
+  /* A question whose answer is made of evidence (skills.js): what the model
+     is told, what was read, and what turns its lines into the answer. */
+  async function evidence(skill, question, address = '') {
+    const picked = await gather(sources, question, skill.facts);
+    return {
+      system: evidencePrompt(skill, picked),
+      read: readList(null, picked),
+      writer: evidenceWriter(skill, picked, sources, { origin: address }),
+    };
+  }
+  const skilled = (told, skill) => (skill ? `${told}
+
+HOW TO DO WHAT THIS QUESTION ASKS FOR
+${skill.instructions}` : told);
 
   const limited = async (req, env, prefix = '') => {
     if (!env.LIMITER) return false;
@@ -230,30 +262,46 @@ ${text}
     const ready = quick ? quick({ question, page: body.page }) : null;
     if (ready) return sse(kept(textStream(ready.text, true), 'written'), ready.read, ready.suggestions);
 
+    const users = messages.filter((m) => m.role === 'user');
+    const skill = await skillFor(question, body.skill);
+    if (skill && skill.answer === 'evidence') {
+      // A short one ("does he fit this?") is about what came before it.
+      const whole = question.length < 300 ? users.slice(-2).map((m) => m.content).join('\n\n') : question;
+      const { system: told, read, writer } = await evidence(skill, whole);
+      if (env.MOCK_AI === '1') return sse(kept(rewritten(textStream(mock.skill ? mock.skill(question) : ''), writer), 'answered'), read);
+      return answer(env, kept, told, [{ role: 'user', content: whole }], read, (stream) => rewritten(stream, writer));
+    }
+
     // The question, with the one before it: a follow-up ("did he do that
     // too?") is searched with what it follows.
-    const asked = messages.filter((m) => m.role === 'user').slice(-2).map((m) => m.content).join(' ');
+    const asked = users.slice(-2).map((m) => m.content).join(' ');
     // What it read goes with the answer, for the step line above it: the
     // page they're on, then the other pages the search picked.
-    const { system: told, read } = await prompt(asked, body.page);
+    const { system, read } = await prompt(asked, body.page);
+    const told = skilled(system, skill);
 
     if (env.MOCK_AI === '1') return sse(kept(textStream(mock.answer ? mock.answer(question) : 'A mock answer.'), 'answered'), read);
-    if (!env.AI) { kept(null, 'model'); return json(503, { error: 'model' }); }
+    // What they pointed at is in the instructions, far from the question;
+    // in a conversation the model took "this" to mean the turn before.
+    // So the question itself says where its "this" is. (Only what the
+    // model is sent: the question is recorded as it was asked.)
+    const sent = told.includes(POINTED) ? messages.map((m, i) => (i < messages.length - 1 ? m
+      : { role: m.role, content: `${m.content}\n\n[Asked after pointing at something on the page: see "${POINTED}" in your instructions. "This" and "it" mean that, not our earlier messages.]` })) : messages;
+    return answer(env, kept, told, sent, read);
+  }
 
+  /* The one call to the model, streamed; `through` may change the stream on
+     its way. What is kept is what the visitor saw. */
+  async function answer(env, kept, told, sent, read, through = (stream) => stream) {
+    if (!env.AI) { kept(null, 'model'); return json(503, { error: 'model' }); }
     try {
-      // What they pointed at is in the instructions, far from the question;
-      // in a conversation the model took "this" to mean the turn before.
-      // So the question itself says where its "this" is. (Only what the
-      // model is sent: the question is recorded as it was asked.)
-      const sent = told.includes(POINTED) ? messages.map((m, i) => (i < messages.length - 1 ? m
-        : { role: m.role, content: `${m.content}\n\n[Asked after pointing at something on the page: see "${POINTED}" in your instructions. "This" and "it" mean that, not our earlier messages.]` })) : messages;
       const stream = await env.AI.run(model, {
         messages: [{ role: 'system', content: told }, ...sent],
         max_tokens: maxTokens,
         stream: true,
         ...modelOptions,
       });
-      return sse(kept(stream, 'answered'), read);
+      return sse(kept(through(stream), 'answered'), read);
     } catch (err) {
       const quota = isQuota(err);
       console.error('assistant: model call failed', err);   // Workers Logs (observability)
@@ -316,19 +364,22 @@ ${text}
     if (env.MOCK_AI === '1') return reply(mock.a2a || 'A mock answer.');
     if (!env.AI) return rpc(id, null, { code: -32603, message: 'The assistant is unavailable' });
     try {
+      const skill = await skillFor(question);
+      const made = skill && skill.answer === 'evidence' ? await evidence(skill, question, origin) : null;
       const out = await env.AI.run(model, {
-        messages: [{ role: 'system', content: (await prompt(question, null)).system + a2aNote }, { role: 'user', content: question }],
+        messages: [{ role: 'system', content: made ? made.system : skilled((await prompt(question, null)).system, skill) + a2aNote }, { role: 'user', content: question }],
         max_tokens: maxTokens,
         ...modelOptions,
       });
-      return reply(String((out && out.response) || '').trim() || "I don't know.");
+      const text = String((out && (out.response ?? out.choices?.[0]?.message?.content)) || '').trim();
+      return reply((made ? await made.writer.write(text + '\n') + await made.writer.end() : text).trim() || "I don't know.");
     } catch (err) {
       console.error('a2a: model call failed', err);
       return rpc(id, null, { code: -32603, message: isQuota(err) ? 'Daily allowance used up: try again tomorrow' : 'The assistant is unavailable' });
     }
   }
 
-  return { ask, image, a2a, prompt };
+  return { ask, image, a2a, prompt, evidence };
 }
 
 // `follow`: questions to offer under the answer (written answers only).

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+Skills: a site writes how to do one task well, and the assistant uses it for the questions that
+need it.
+
+- `server/skills.js`: `skill()` reads a `SKILL.md` (the Agent Skills format). A skill runs when the
+  page names it (`controls.ask(question, 'name')`) or when its own `when(question)` says so.
+- An answer made of evidence (`answer: 'evidence'`): the model names each thing and copies the
+  words that show it, the server looks those words up in the sources, and only the source's own
+  sentence is shown, with a link to where it is. A sentence that is only close to the thing is
+  said to be only that, and words that are nowhere are left out.
+- `mcpSkills()` in `server/mcp-source.js`: the skills of another tool, over MCP's Skills extension.
+- `server/writing.js`: how to write an answer, whatever the site. It was in each site's rules.
+- A source's entry may have `at`, the address of the section itself.
+
 ## 0.1.0
 
 First version as its own repository. Before this it lived in `src/assistant/` and `worker/` of

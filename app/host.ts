@@ -51,8 +51,9 @@ export interface Host {
 export interface Controls {
   /** Put the cursor in the prompt input. */
   focus: () => void;
-  /** Ask a question, as if typed. False if it could not be asked now. */
-  ask: (question: string) => boolean;
+  /** Ask a question, as if typed. False if it could not be asked now. `skill`
+      names the one the site's server is to use for it (server/skills.js). */
+  ask: (question: string, skill?: string) => boolean;
   newChat: () => void;
   /** Add text the visitor selected to the next question. */
   quote: (text: string) => void;

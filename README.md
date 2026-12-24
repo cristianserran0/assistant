@@ -33,7 +33,7 @@ Give the element a height; the assistant fills it, and changes its layout by its
 ## Using it in a build
 
 ```
-npm install github:cristianserran0/assistant#v0.1.0 github:cristianserran0/design-system#v0.4.0 react react-dom
+npm install github:cristianserran0/assistant#v0.2.0 github:cristianserran0/design-system#v0.4.0 react react-dom
 ```
 
 ```js
@@ -67,6 +67,24 @@ const { ask, image, a2a } = assistant({
 ```
 
 A source is code in the same Worker, or a site behind an MCP server, with `mcpSource(url)` from `assistant/server/mcp-source.js`. The search is done in code before one call to the model, which is never given tools to call: a question costs one call. A site can also have answers written ahead (`quick`), which cost none.
+
+### Skills
+
+A skill is how to do one task well, written by the site as a `SKILL.md` ([Agent Skills](https://agentskills.io)), so the same file can be offered to other agents. It is used for the questions that need it and costs the others nothing.
+
+```js
+import { skill } from 'assistant/server/skills.js';
+
+assistant({ …, skills: [
+  skill(CHECK_TEA, { when: (question) => /does this tea/i.test(question), answer: 'evidence' }),
+] });
+```
+
+With `answer: 'evidence'` the model does not write the answer. It copies the words that show each thing, the server looks them up in the sources, and the visitor reads the source's own sentence with a link to it. What is not there is said not to be. See [`server/skills.js`](server/skills.js).
+
+`mcpSkills(url, { use })` takes the skills of another tool from its MCP server, only those named in `use`.
+
+[`server/writing.js`](server/writing.js) has the rules on how to write an answer that hold for any site, for a site to put in its `system`.
 
 ## Checks
 
