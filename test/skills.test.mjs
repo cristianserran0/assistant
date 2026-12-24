@@ -2,7 +2,7 @@
    only hold what the sources say. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skill, pick, parts, find, evidenceWriter } from '../server/skills.js';
+import { skill, pick, parts, find, findParts, evidenceWriter } from '../server/skills.js';
 import { assistant } from '../server/assistant.js';
 import { mcpSkills } from '../server/mcp-source.js';
 
@@ -72,6 +72,16 @@ test('a word or two off gives the source’s own sentence', () => {
 test('a reworded copy gives the sentence its words came from, and a made-up one nothing', () => {
   assert.match(find('They say it was never sold in Google cafés at all', entries).text, /^It was never sold/);
   assert.equal(find('Kyoto is where they steep tea at Google with machine learning', entries), null);
+});
+
+test('a quotation that joins two lines gives both, or nothing', async () => {
+  const cv = [{ path: '/', at: '/#skills', page: 'CV', title: 'Skills', text: '- 🇬🇧English: Fluent (C2)\n\n- 🇩🇪German: Intermediate (B1)' }];
+  assert.deepEqual(findParts('English: Fluent (C2), German: Intermediate (B1)', cv).map((h) => h.text), ['English: Fluent (C2)', 'German: Intermediate (B1)']);
+  assert.equal(findParts('Fluent English, Intermediate German (B1)', cv).length, 2);
+  assert.deepEqual(findParts('Fluent English, Fluent German', cv), []);
+  assert.deepEqual(findParts('English: Fluent (C2), Finnish: Native', cv), []);
+  const w = evidenceWriter(tea, cv, []);
+  assert.match(await w.write('en\nLanguages | English: Fluent (C2), German: Intermediate (B1) | yes\n'), /: “English: Fluent \(C2\)”, “German: Intermediate \(B1\)” \(\[CV\]\(\/#skills\)\)\n$/);
 });
 
 test('the answer holds only what was found', async () => {

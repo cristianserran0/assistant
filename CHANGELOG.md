@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- A quotation that joins separate lines of a source ("English: Fluent, German: Intermediate") is
+  looked up part by part, and shown only if every part is there.
+
 ## 0.2.0
 
 Skills: a site writes how to do one task well, and the assistant uses it for the questions that

@@ -137,6 +137,29 @@ export function find(quote, entries) {
   }
   return near && { text: near.text, entry: near.entry };
 }
+/** A quotation that joins separate lines ("English: Fluent, German: B1"): where
+    each of its parts is, or nothing unless every part is somewhere. A part may
+    have a short line's words in another order. */
+export function findParts(quote, entries) {
+  const joined = plain(quote).split(/\s*[,;]\s+(?:and\s+)?/).filter(Boolean);
+  if (joined.length < 2 || joined.length > 4) return [];
+  const hits = [];
+  for (const part of joined) {
+    const hit = find(part, entries) || line(part, entries);
+    if (!hit) return [];
+    if (!hits.some((h) => h.text === hit.text)) hits.push(hit);
+  }
+  return hits;
+}
+function line(part, entries) {
+  const asked = words(part);
+  if (asked.length < 2) return null;
+  for (const entry of entries) for (const raw of entry.text.split('\n')) {
+    const own = words(plain(raw)), has = new Set(own.map((x) => x.w));
+    if (own.length <= asked.length + 2 && asked.every((x) => has.has(x.w))) return { text: ended(plain(raw)), entry };
+  }
+  return null;
+}
 /* the longest run of words two texts share */
 function longest(a, b) {
   let most = 0, before = [];
@@ -206,21 +229,25 @@ export function evidenceWriter(s, entries, sources, { origin = '' } = {}) {
     // its own verdict on the sentence, last: "near" is said to be only that. (Left out, the sentence stands.)
     const [, quote, verdict = ''] = /^(.*?)(?:\|\s*["*]*(yes|near|no)\b[^|]*)?\|?\s*$/i.exec(l.slice(bar + 1).trim());
     if (!item || /^<.*>$/.test(l.slice(0, bar).trim())) return '';
-    let hit = null;
+    let hits = [];
     if (!NONE.test(quote.trim()) && !/^no$/i.test(verdict)) {
-      hit = find(quote, entries);
+      const hit = find(quote, entries);
+      hits = hit ? [hit] : findParts(quote, entries);
       // It may have copied from the start of another entry's page: ask once more.
-      for (const source of hit ? [] : sources) {
-        try { hit = find(quote, (await source.search(quote, { max: 4, chars: CHARS })) || []); } catch {}
-        if (hit) break;
+      for (const source of sources) {
+        if (hits.length) break;
+        try { hits = [find(quote, (await source.search(quote, { max: 4, chars: CHARS })) || [])].filter(Boolean); } catch {}
       }
-      if (!hit) console.warn('assistant: words that are not in the sources, left out:', quote.slice(0, 200));
+      if (!hits.length) console.warn('assistant: words that are not in the sources, left out:', quote.slice(0, 200));
     }
-    const to = hit && (hit.entry.at || hit.entry.path);
-    const where = to && hit.entry.page ? ` ([${hit.entry.page}](${origin}${to}))` : '';
+    const cited = hits.map(({ text, entry }, i) => {
+      const to = entry.at || entry.path, next = hits[i + 1];
+      // (two from the same place: the link once, after the second)
+      return `“${text}”${to && entry.page && !(next && (next.entry.at || next.entry.path) === to) ? ` ([${entry.page}](${origin}${to}))` : ''}`;
+    }).join(', ');
     const start = opened || !say.open ? '' : say.open + '\n\n';
     opened = true; items++;
-    return `${start}- **${item}**: ${hit ? `${/near/i.test(verdict) ? say.near + ' ' : ''}“${hit.text}”${where}` : say.none}\n`;
+    return `${start}- **${item}**: ${cited ? `${/near/i.test(verdict) ? say.near + ' ' : ''}${cited}` : say.none}\n`;
   }
   return {
     async write(text) {
