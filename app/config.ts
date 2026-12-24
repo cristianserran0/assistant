@@ -7,8 +7,7 @@
    icons, and nothing to say when the AI cannot answer.
 
    What the page around the assistant does for it is host.ts. Nothing in
-   this folder imports from outside it (scripts/check-assistant.mjs fails the
-   build if one does). */
+   this folder imports from outside it but React (scripts/check.mjs). */
 
 /** A prompt proposal: a question the assistant offers. (What the visitor
     sends is a prompt, and where they write it is the prompt input.) Under an

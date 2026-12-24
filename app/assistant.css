@@ -53,7 +53,7 @@
   /* The title: the open chat's, a button opening the list of chats,
      12px from the assistant's edges like the top bar's drop-down
      (nav.css .menu-trigger), with its padding. With no chats yet
-     there is no title (src/assistant/ hides its h2). */
+     there is no title (Assistant.tsx hides its h2). */
   .assistant-title {
     display: inline-flex;
     align-items: center;
@@ -114,7 +114,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    /* src/assistant/ places the scroll itself (the scroll model); the
+    /* Assistant.tsx places the scroll itself (the scroll model); the
        browser's own scroll anchoring would move the view when a finished
        reply replaces the streaming one -- after the visitor took over. */
     overflow-anchor: none;
@@ -145,7 +145,7 @@
   .assistant-log p + p { margin-top: var(--space-2); }
   .assistant-log p { margin-block: 0; }
 
-  /* "Read /cv/ for context" -- the step the assistant took. A little
+  /* "Read the website" -- the step the assistant took. A little
      air around it: it is neither the question above nor the answer
      below. (Named through the log, to outrank its paragraph reset.) */
   .assistant-step {
@@ -638,7 +638,7 @@
 }
 
 /* ---- the scroll model: the question at the top, the reply growing down ----
-   src/assistant/ sizes the trailing spacer and places the question; see
+   Assistant.tsx sizes the trailing spacer and places the question; see
    "the scroll model" there. */
 @layer components {
   .assistant-thread {
@@ -745,7 +745,7 @@
   }
 
   /* Fades over the conversation's edges: the assistant's own colour, shown
-     only when there is more to scroll to in that direction (src/assistant/
+     only when there is more to scroll to in that direction (Assistant.tsx
      sets data-above / data-below). Opacity on a pseudo-element, not a
      border colour: smoother and cheaper to paint. */
   .assistant-thread::before,
@@ -857,7 +857,7 @@
     white-space: nowrap;
   }
   /* Arranging: the chat being dragged is lifted (the active shadow, and in
-     dark mode a level lighter); the others glide aside (src/assistant/). */
+     dark mode a level lighter); the others glide aside (Assistant.tsx). */
   .assistant-chats li { border-radius: var(--radius-md); }
   .assistant-chats li[data-dragging] {
     position: relative;

@@ -37,7 +37,7 @@ export interface State {
   settled: number;      // counts finished turns: the log settles its space
 }
 
-export const LIMIT = 12000;       // characters of a question (worker/index.js, MAX_QUESTION)
+export const LIMIT = 12000;       // characters of a question (server/assistant.js, MAX_QUESTION)
 export const SHOW_FROM = 10000;   // the count shows from here
 const MAX_CHATS = 20;
 

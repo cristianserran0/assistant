@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- The ready-made assistant in a plain page: two files, one element, one call.
+     There is no server here, so it answers with what `answer` knows. Open it
+     through a local server, for example: python3 -m http.server -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>A page with an assistant</title>
+    <link rel="stylesheet" href="../ready/assistant.css">
+    <style>
+      body { margin: 40px auto; max-width: 960px; padding: 0 16px; font: 18px/1.6 Georgia, serif; }
+      #assistant { height: 640px; border: 1px solid #ccc; border-radius: 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Tea</h1>
+    <p>This page has its own look. The assistant keeps to its box.</p>
+    <div id="assistant" class="assistant" data-app="embedded" role="region" aria-label="Assistant"></div>
+    <script src="../ready/assistant.js"></script>
+    <script>
+      Assistant.mount(document.getElementById('assistant'), {
+        placeholder: 'Ask about tea',
+        blank: { title: 'What would you like to know about tea?', proposals: [
+          { q: 'How hot should the water be?', icon: 'answer' },
+          { q: 'How long does it steep?', icon: 'search' },
+        ] },
+        answer: function (question) {
+          return /hot/i.test(question)
+            ? { md: 'It depends on the tea:\n\n| Tea | Water |\n|---|---|\n| Green | 80 °C |\n| Black | 95 °C |' }
+            : { md: 'Two to three minutes for **green** tea, three to five for **black**.' };
+        },
+      });
+    </script>
+  </body>
+</html>

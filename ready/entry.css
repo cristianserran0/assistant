@@ -1,0 +1,25 @@
+/* The ready-made stylesheet (ready/assistant.css, made by scripts/ready.mjs):
+   the design system's tokens and the parts of it the assistant uses, and the
+   assistant's own styles. */
+@layer tokens, reset, base, prose, layout, components;
+@import "csds/tokens/color.css";
+@import "csds/tokens/type.css";
+@import "csds/tokens/space.css";
+@import "csds/tokens/effects.css";
+@import "csds/tokens/components.css";
+@import "csds/core/base.css";
+@import "csds/core/components/icon.css";
+@import "csds/core/components/button.css";
+@import "csds/core/components/chip.css";
+@import "csds/core/components/field.css";
+@import "csds/core/components/menu-item.css";
+@import "csds/core/components/dropdown.css";
+@import "../app/assistant.css";
+@import "csds/core/components/popup.css";
+@import "csds/core/components/modal.css";
+@import "csds/core/components/data-table.css";
+
+/* what the design system's workspace does for an app in it */
+@layer layout {
+  .assistant { position: relative; container: app / inline-size; }
+}

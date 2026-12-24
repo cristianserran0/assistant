@@ -351,7 +351,7 @@ function Rating({ m, li, onRated }: { m: Message; li: () => HTMLLIElement | null
       : Promise.reject();
     rich.catch(() => navigator.clipboard.writeText(plain)).then(done, () => {});
   };
-  // Share is not built yet (WEB-57): pressing it says so in its tooltip.
+  // Share is not built yet: pressing it says so in its tooltip.
   const soonNow = () => { setSoon(true); clearTimeout(soonBack.current); soonBack.current = window.setTimeout(() => setSoon(false), 1500); };
   return (
     <div className="assistant-rating">
@@ -510,7 +510,7 @@ function TurnItem({ turn }: { turn: Turn }) {
 }
 
 // ---- the thread: the blank state, the log, Jump to latest ----
-/* The scroll model (the same as src/assistant/). The newest question is
+/* The scroll model. The newest question is
    pinned to the TOP and the reply grows down into empty space below it,
    so the view never moves while an answer streams.
      asked:   a full app height of trailing space, then snap the

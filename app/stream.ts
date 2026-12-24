@@ -140,7 +140,7 @@ export function stream(opts) {
         fail(j.error || (res.status === 429 ? 'rate' : 'model'));
       });
     }
-    // what the Worker read for this answer (worker/index.js, x-assistant-read)
+    // what the Worker read for this answer (server/assistant.js, x-assistant-read)
     if (opts.onRead) {
       // (not named read: that is the reading loop below, and a var of
       // the same name would replace it -- every answer failed that way)
