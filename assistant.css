@@ -167,7 +167,7 @@
     list-style-type: none;
     margin: 0;
     /* the conversation keeps a reading measure, centred, however wide the assistant */
-    padding: var(--chat-padding-block) max(var(--chat-padding-inline), (100% - var(--chat-measure)) / 2);
+    padding: var(--chat-padding-block) max(var(--gutter), (100% - var(--chat-measure)) / 2);
     scroll-padding-top: var(--chat-padding-block);
     display: flex;
     flex-direction: column;
@@ -305,7 +305,8 @@
   /* ---- where you are: above the prompt input, rewritten per page ---- */
   /* ---- prompt input ---- */
   .assistant-prompt-input {
-    margin-inline: max(var(--space-3), (100% - var(--chat-measure)) / 2);
+    /* a box, so it is set out a little past the text, as a table is */
+    margin-inline: calc(max(var(--gutter), (100% - var(--chat-measure)) / 2) - var(--chat-box-hang));
     padding: var(--space-3);
     border: var(--border-hairline) solid var(--border-subtle);
     border-radius: var(--radius-around-3);
@@ -597,10 +598,10 @@
     flex: none;
     width: max-content;   /* what its columns want (fit-content would stop at the text's width) */
     /* optical alignment: the frame is set out a little past the text on
-       both sides (--table-hang), so a box and a text edge sit level by
+       both sides (--chat-box-hang), so a box and a text edge sit level by
        eye; the gutter to the assistant's edge is that much less */
-    min-width: calc(100% + 2 * var(--table-hang));
-    max-width: min(100cqi - 2 * (var(--chat-padding-inline) - var(--table-hang)), var(--table-max));
+    min-width: calc(100% + 2 * var(--chat-box-hang));
+    max-width: min(100cqi - 2 * (var(--gutter) - var(--chat-box-hang)), var(--table-max));
   }
   /* While a table streams in, the rows not shown yet are there unseen and
      without height, so the columns have their final widths from the start
@@ -702,7 +703,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    padding: var(--chat-padding-block) max(var(--chat-padding-inline), (100% - var(--chat-measure)) / 2);
+    padding: var(--chat-padding-block) max(var(--gutter), (100% - var(--chat-measure)) / 2);
     text-align: center;
   }
   .assistant-empty[hidden] { display: none; }
@@ -942,7 +943,7 @@
         order: 2;
         align-self: center;
         max-width: var(--chat-measure);
-        margin: 0 var(--chat-padding-inline) var(--space-6);
+        margin: 0 var(--gutter) var(--space-6);
         text-align: center;
       }
       & .assistant-proposals {
@@ -950,7 +951,7 @@
         align-self: center;
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(var(--chat-proposal-min), 1fr));
-        width: min(100% - 2 * var(--space-3), var(--chat-measure));
+        width: min(100% - 2 * (var(--gutter) - var(--chat-box-hang)), var(--chat-measure) + 2 * var(--chat-box-hang));   /* level with the input */
         margin: var(--space-4) 0 auto;
       }
       & .assistant-proposals button {
