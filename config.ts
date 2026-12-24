@@ -8,7 +8,7 @@
 
    Nothing in this folder imports from outside it (scripts/check-assistant.mjs
    fails the build if one does). The assistant around the app is the site's too:
-   its markup, its styles, and window.AssistantShell. */
+   its markup, its styles, and window.AssistantHost. */
 
 /** A prompt proposal: a question the assistant offers. (What the visitor
     sends is a prompt, and where they write it is the prompt input.) Under an

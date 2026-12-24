@@ -267,7 +267,7 @@ export function renderInline(parent, text) {
     var node;
     if (m[1] !== undefined) {
       // go:/path#section -- the assistant taking the visitor somewhere
-      // (assistant-shell.js moves the page): a link of this site, any page,
+      // (assistant-host.js moves the page): a link of this site, any page,
       // the one they are on included.
       var go = /^go:(\/(?!\/)[^\s]*)$/.exec(m[2]);
       var href = go ? go[1] : safeHref(m[2]);

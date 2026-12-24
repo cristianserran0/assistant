@@ -6,8 +6,8 @@
    on screen is drawn from the state in store.ts.
 
    Not React's: the app itself (open, close, its size, the reader's
-   place in the page) is public/js/assistant-shell.js, reached through
-   window.AssistantShell; an answer's markdown and its word fade are
+   place in the page) is public/js/assistant-host.js, reached through
+   window.AssistantHost; an answer's markdown and its word fade are
    stream.ts, which draws into a node handed to it. */
 import { flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
@@ -19,12 +19,12 @@ import {
   session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type State, type Turn,
 } from './store';
 
-const shell = () => window.AssistantShell;
+const host = () => window.AssistantHost;
 const phone = window.matchMedia('(max-width: 663px)');
 
 // Carried across pages for the session: where the conversation was
 // scrolled to, and anything half-typed (the same record as src/assistant/).
-const VIEW = 'guide-view';
+const VIEW = 'assistant-view';
 function view(): { top?: number; bottom?: boolean; draft?: string } { try { return JSON.parse(read(session, VIEW) || '') || {}; } catch { return {}; } }
 function saveView(patch: object) { store(session, VIEW, JSON.stringify({ ...view(), ...patch })); }
 
@@ -38,7 +38,7 @@ function Icon({ name, twin = false, filled = false, ...rest }: { name: string; t
   const html = twin && d.filled ? '<g class="icon-outline">' + d.outline + '</g><g class="icon-filled">' + d.filled + '</g>'
     : filled && d.filled ? d.filled : d.outline;
   const ref = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => { if (ref.current) ref.current.innerHTML = shell().iconHTML(html); }, [html]);
+  useLayoutEffect(() => { if (ref.current) ref.current.innerHTML = host().iconHTML(html); }, [html]);
   return <svg ref={ref} className="icon" viewBox="0 0 24 24" aria-hidden="true" data-angular={/^(arrow|chevron)-/.test(name) ? '' : undefined} {...rest} />;
 }
 /** The assistant's own four-point star. */
@@ -55,7 +55,7 @@ function iconNode(name: string): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'icon'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
   if (/^(arrow|chevron)-/.test(name)) svg.setAttribute('data-angular', '');
-  svg.innerHTML = shell().iconHTML((config().icons[name] || { outline: '' }).outline);
+  svg.innerHTML = host().iconHTML((config().icons[name] || { outline: '' }).outline);
   return svg;
 }
 // ---- text drawn by stream.ts into a node of ours ----
@@ -119,7 +119,7 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
     const onA = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(a, title.current!, 'left'); };
     const onB = (e: Event) => { if ((e as ToggleEvent).newState === 'open') placeUnder(b, more.current!, 'right'); };
     a.addEventListener('beforetoggle', onA); b.addEventListener('beforetoggle', onB);
-    shell().closeKeys(close.current);   // "Esc" in the Close button's tooltip
+    host().closeKeys(close.current);   // "Esc" in the Close button's tooltip
     return () => { a.removeEventListener('beforetoggle', onA); b.removeEventListener('beforetoggle', onB); };
   }, []);
   const [renaming, setRenaming] = useState<string | null>(null);   // the id of the chat being renamed
@@ -271,24 +271,24 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
         <p className="assistant-chats-status" role="status">{status}</p>
       </div>
       <div className="assistant-actions">
-        <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="guide-menu" aria-label="More options" ref={more}>
+        <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="assistant-menu" aria-label="More options" ref={more}>
           <Icon name="more" filled />
         </button>
         {/* More options, for the open chat. A dropdown (the design system's). */}
-        <div className="dropdown" id="guide-menu" popover="auto" ref={moreMenu}>
+        <div className="dropdown" id="assistant-menu" popover="auto" ref={moreMenu}>
           <header className="dropdown-title"><strong>{titleOf(chat)}</strong><small>{chat.kept ? 'Kept for your next visit' : 'Not kept'}</small></header>
           <div className="menu-separator" role="separator" />
           <ul className="menu">
             <li><button type="button" className="menu-item" data-assistant-rename disabled={!chat.messages.length}
               onClick={() => { hide(moreMenu.current); setRenaming(chat.id); }}><Icon name="pen" twin /><span>Rename chat</span></button></li>
-            <li><button type="button" className="menu-item" data-guide-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
+            <li><button type="button" className="menu-item" data-assistant-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
             <li className="menu-separator" role="separator" />
             <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear disabled={!chat.messages.length}
               onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
-          ref={close} onClick={() => shell().setOpen(false)}>
+          ref={close} onClick={() => host().setOpen(false)}>
           <Icon name="close" />
         </button>
       </div>
@@ -368,7 +368,7 @@ function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void
   }, [rated]);
   return (
     <div className="app-modal" data-feedback hidden={!rated} ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <dialog open aria-modal="true" aria-labelledby="feedback-title">
+      <dialog open aria-labelledby="feedback-title">
         <form onSubmit={(e) => { e.preventDefault(); if (rated) sendFeedback(rated.m, picked, note.trim()); onClose(); }}>
           <header className="modal-header">
             <h3 id="feedback-title" data-feedback-title>{REASONS[way].title}</h3>
@@ -564,7 +564,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     // is hidden above and below changes without a scroll
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(s.updateJumpSoon) : null;
     sizes?.observe(L);
-    shell().opened = s.updateJumpSoon;   // the assistant was opened: the jump button may be due
+    host().opened = s.updateJumpSoon;   // the assistant was opened: the jump button may be due
     const leave = () => saveView({ top: L.scrollTop, bottom: L.scrollTop + L.clientHeight >= L.scrollHeight - 2 });
     window.addEventListener('pagehide', leave);
     return () => {
@@ -598,11 +598,11 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
     const u = new URL(a.href);
     if (u.origin !== location.origin) return;            // LinkedIn, email: as they are
     const samePage = u.pathname.replace(/\/?$/, '/') === here;
-    if (a.hasAttribute('data-go') && samePage) { e.preventDefault(); shell().goTo(a.getAttribute('href')); return; }
-    if (!phone.matches || !shell().isOpen()) return;
+    if (a.hasAttribute('data-go') && samePage) { e.preventDefault(); host().goTo(a.getAttribute('href')); return; }
+    if (!phone.matches || !host().isOpen()) return;
     e.preventDefault();
-    shell().setOpen(false);
-    setTimeout(() => location.assign(u.pathname + u.search + u.hash), shell().appMs());
+    host().setOpen(false);
+    setTimeout(() => location.assign(u.pathname + u.search + u.hash), host().ms());
   };
 
   const blank = blankState();
@@ -610,9 +610,9 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
   return (
     <div className="assistant-thread" ref={thread} inert={inert}>
       {/* The blank state: a question, no greeting, and this room's first questions as cards. */}
-      <section className="assistant-empty" aria-labelledby="guide-empty-title" hidden={has}>
+      <section className="assistant-empty" aria-labelledby="assistant-empty-title" hidden={has}>
         <span className="assistant-mark" aria-hidden="true" />
-        <h3 id="guide-empty-title" data-empty-title>{blank.title}</h3>
+        <h3 id="assistant-empty-title" data-empty-title>{blank.title}</h3>
         <ul className="assistant-proposals" data-proposals>
           {blank.proposals.map((o) => (
             <li key={o.q}>
@@ -690,9 +690,9 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
   const draft = useRef(value); draft.current = value;
   const focus = () => input.current?.focus({ preventScroll: true });
   const room = useRef(true); room.current = !full;
-  // Selected text, from the selection's menu (the shell): one more chip.
+  // Selected text, from the selection's menu (the host): one more chip.
   useEffect(() => {
-    const s = shell();
+    const s = host();
     s.onQuote = (quote: string) => { addPick({ heading: '', part: '', label: quote, quote, kind: 'selection' }); focus(); };
     s.canQuote = () => room.current;
     s.quoteFull = 'Up to ' + PICKS + ' pieces of context';
@@ -774,7 +774,7 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
         </button>
         <input type="file" accept="image/png, image/jpeg, image/webp" hidden data-attach-file ref={picker}
           onChange={(e) => { take(e.target.files && e.target.files[0], focus); e.target.value = ''; }} />
-        {/* Point at a part of the page, to ask about it (the shell runs the picking). */}
+        {/* Point at a part of the page, to ask about it (the host runs the picking). */}
         {/* At the limit it stays reachable and says why (its name is its
             tooltip); nothing is picked until a chip is removed. */}
         <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="start"
@@ -783,10 +783,10 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
           onClick={(e) => {
             if (full && !picking) return;
             setPicking(!picking);
-            shell().pick((found: State['picks'][number] | null, how?: string) => {
+            host().pick((found: State['picks'][number] | null, how?: string) => {
               const room = found ? addPick(found) : true;
               // picked with Shift held: the picking goes on, until the last one that fits
-              if (how === 'more') { if (!room) shell().pick(() => {}); return; }
+              if (how === 'more') { if (!room) host().pick(() => {}); return; }
               setPicking(false);
               if (found) focus(); else if (how === 'escape') pickButton.current?.focus();
             }, e.detail === 0);
@@ -822,7 +822,7 @@ export function Assistant() {
     else if (opener.current) { opener.current.focus(); opener.current = null; }
   }, [rated]);
   useEffect(() => {
-    const s = shell();
+    const s = host();
     s.focusInput = focusInput;
     // Escape closes the innermost layer first: the feedback dialog, then the assistant.
     s.escape = () => { if (!open.current) return false; closeFeedback(); return true; };

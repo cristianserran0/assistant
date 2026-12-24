@@ -1,6 +1,6 @@
 /* The assistant: header, message log, prompt input, disclaimer.
-   An app beside the page on wide screens; a sheet rising from the
-   bottom below the "workspace" breakpoint (tokens/space.css).
+   An app like any other: beside the portfolio here, where the workspace
+   puts it.
 
    In the log, the assistant's own messages can carry: a step line ("Thinking",
    "Reading Home" while it works; "Read Home" after), the answer's blocks
@@ -10,29 +10,17 @@
    /assistant-patterns/. */
 
 @layer components {
+  /* Where it sits, its size, and how it comes and goes are the workspace's
+     (csds: core/workspace/workspace.css): it fills the space it is given. */
   .assistant {
-    position: fixed;
-    top: var(--frame-gap);
-    right: var(--frame-gap);
-    bottom: var(--frame-gap);
-    width: var(--beside-size);
-    z-index: var(--z-app);
     display: flex;
     flex-direction: column;
     background: var(--bg-base);
-    border-radius: var(--radius-app);
-    /* no shadow of its own on wide screens: see "one plane" in workspace.css */
     color: var(--text-default);
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
     overflow: hidden;
     overscroll-behavior: contain;   /* header and prompt input too: never scroll the page */
-    container: beside / inline-size; /* its own width, for the wide layouts below */
-    visibility: hidden;
-    transform: translateX(calc(100% + var(--frame-gap)));
-    /* leaving: accelerate away, then hide (so it drops out of the tab order) */
-    transition: transform var(--duration-app) var(--ease-exit),
-                visibility var(--duration-instant) linear var(--duration-app);
   }
   /* Its parts take the text style again, below the container: there a
      wide assistant's --type-chat has the longer line height (tokens/type.css).
@@ -40,40 +28,6 @@
   .assistant > * {
     font: var(--type-chat);
     letter-spacing: var(--type-chat-tracking);
-  }
-
-  [beside="open"] .assistant {
-    visibility: visible;
-    transform: none;
-    transition: transform var(--duration-app) var(--ease-enter);
-  }
-  [resizing] .assistant { transition: none; }   /* follows the pointer exactly */
-  /* Phones: the assistant is the whole screen, edge to edge, header
-     included -- no gap, no rounded corners, no shadow: on a phone a
-     floating card only showed slivers of the page round its corners. It
-     still slides in from the right, and closes with its own ×. */
-  @media (max-width: 663px) {
-    .assistant {
-      inset: 0;
-      width: auto;
-      border-radius: 0;
-      box-shadow: none;
-      transform: translateX(100%);
-    }
-    /* the page behind is covered, so it stays still: a swipe on the assistant
-       (where nothing in it scrolls, or past the log's end) would otherwise
-       scroll the page underneath -- the window, on phones */
-    :root[beside="open"],
-    :root[beside="open"] body { overflow: hidden; }
-    /* ...and hidden once the assistant has slid in. iOS draws its toolbar over
-       the page and lets what's under it show through; with the page gone,
-       what shows is the body's background, the assistant's own colour. On
-       closing it's back at once, under the assistant sliding away. */
-    [data-app="main"] { transition: visibility var(--duration-instant) linear; }
-    :root[beside="open"] [data-app="main"] {
-      visibility: hidden;
-      transition: visibility var(--duration-instant) linear var(--duration-app);
-    }
   }
 
   /* ---- header ---- */
@@ -150,7 +104,7 @@
   @starting-style { .assistant-name { opacity: 0; } }
 
   /* ---- log ---- */
-  /* The guide scrolls on its own: only the log scrolls, so its scrollbar
+  /* The assistant scrolls on its own: only the log scrolls, so its scrollbar
      spans just the log, and the assistant (overscroll-behavior: contain, above)
      never hands a scroll on to the page. */
   .assistant-log {
@@ -372,7 +326,7 @@
   }
   .assistant-log [data-from="user"] .assistant-shot { max-width: var(--shot-max); max-height: var(--shot-max); margin-bottom: var(--space-2); }
   /* iOS zooms the whole page into an input whose text is under 16 px; on
-     touch screens the guide's input is 16 px, whatever the guide's style. */
+     touch screens the input is 16 px, whatever its style. */
   @media (pointer: coarse) {
     .assistant-prompt-input textarea {
       font: var(--type-meta-small);
@@ -447,7 +401,7 @@
   .assistant-context-chip[data-quote] { min-width: 0; }
   .assistant-context-chip [data-context-name] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .assistant-context-chip .button { flex: none; color: var(--text-subtle); }
-  /* Picking (the target button, assistant-shell.js): the page's parts can
+  /* Picking (the target button, assistant-host.js): the page's parts can
      be pressed, and the one pointed at is outlined as a focused control
      is. Not on phones, where the assistant covers the page. */
   :root[picking] main :is(header, section, article, figure),
@@ -477,7 +431,7 @@
 
   /* ---- the selection's menu ----
      <div class="selection-menu" role="toolbar" data-selection-menu> <button class="button" data-selection-copy> <button class="button" data-selection-ask> </div>
-     Over both apps, at the selected text (assistant-shell.js places it
+     Over both apps, at the selected text (assistant-host.js places it
      and sets data-open). It fades in and out; closed, it takes no clicks. */
   .selection-menu {
     position: fixed;

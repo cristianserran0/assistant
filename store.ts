@@ -18,7 +18,7 @@ import { stream } from './stream';
 
 declare global {
   interface Window {
-    AssistantShell: any;
+    AssistantHost: any;
     Visits?: { on: boolean };
   }
 }
@@ -119,14 +119,14 @@ function history() {
 }
 // The page always goes with a question (its address and the section in
 // view; the Worker has the text), with the parts the visitor pointed at.
-// Pages the assistant has no index of send none (the shell says which).
+// Pages the assistant has no index of send none (the host says which).
 function pageContext() {
-  const shell = window.AssistantShell;
+  const host = window.AssistantHost;
   // what goes as its own text: a selection, an earlier answer, a control, a part of a page with no index
   const quotes = state.picks.filter((p) => p.quote).map((p) => ({ kind: p.kind || 'selection', text: p.quote }));
-  if (!shell.indexed) return quotes.length ? { quotes } : null;
+  if (!host.indexed) return quotes.length ? { quotes } : null;
   return {
-    ...shell.lookingAt(),
+    ...host.lookingAt(),
     picks: state.picks.filter((p) => !p.quote).map(({ heading, part }) => ({ heading, part })),
     quotes,
   };
@@ -196,7 +196,7 @@ function streamAnswer(q: string, written?: Specimen, page: ReturnType<typeof pag
       const went = go ? { name: go[1], href: go[2] } : null;
       if (finalText.trim()) sayTo(chatId, { from: 'assistant', md: finalText, read: readList, rateable: true, id, went, suggestions: written ? written.suggestions : follow });
       set({ settled: state.settled + 1 });
-      if (went) window.AssistantShell.goTo(went.href);
+      if (went) window.AssistantHost.goTo(went.href);
     },
     onError(kind: string) {
       const m = offline(kind, q);
