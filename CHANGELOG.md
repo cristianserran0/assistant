@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- With 20 chats, New chat can't be pressed and says why (csds 0.10.0). Before, the 21st chat
+  took the last one out of the list without a word. Now no chat goes unless it is deleted.
+- A chat dragged to the edge of a list that goes on scrolls it, faster the further past the
+  edge. The row stays in view and follows the pointer outside the list too. Moved with Alt and
+  the arrows, it stays in view as well.
+
 ## 0.4.1
 
 - The menu of chats has no "Chats" label: it is the only list there. A rail keeps it, beside

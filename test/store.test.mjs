@@ -92,3 +92,17 @@ test('samples fill the list after the visitor\'s own chats, and are never stored
   next.showSamples(null);
   assert.deepEqual(next.getState().chats.map((c) => c.id), ['one', 'two']); assert.equal(next.getState().chat.id, 'one');
 });
+
+test('no chat is dropped to make room for a new one', () => {
+  const v = visit(), page0 = load(v), MAX = page0.MAX_CHATS;
+  v.sessionStorage.setItem('agent-chats', JSON.stringify(Array.from({ length: MAX }, (_, i) => chat('c' + i))));
+  const page = load(v);
+  // (the answer is never drawn or fetched here: only the list matters)
+  const { fetch } = globalThis;
+  Object.assign(globalThis, { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {}, fetch: () => new Promise(() => {}) });
+  page.newChat(); page.ask('One more?');
+  const ids = page.getState().chats.map((c) => c.id);
+  assert.equal(ids.length, MAX + 1); assert.equal(ids.at(-1), 'c' + (MAX - 1));
+  page.stop();   // or its timer keeps the test running
+  Object.assign(globalThis, { fetch });
+});

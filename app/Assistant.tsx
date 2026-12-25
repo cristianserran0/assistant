@@ -15,7 +15,7 @@ import { host, safe, type Controls } from './host';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, type Message } from './data';
 import {
-  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, findChats, moveChat, newChat, openChat, rate, read, removePick, renameChat, sendFeedback,
+  LIMIT, MAX_CHATS, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, findChats, moveChat, newChat, openChat, rate, read, removePick, renameChat, sendFeedback,
   session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type Piece, type State, type Turn,
 } from './store';
 
@@ -118,7 +118,7 @@ function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void 
    it is drawn beside other lists, so it has a label; alone in a menu it has none. */
 const Marked = ({ of }: { of: Piece[] }) => <>{of.map(([text, hit], i) => (hit ? <mark key={i}>{text}</mark> : text))}</>;
 function ChatList({ state, focusInput, picked, rail, search }: { state: State; focusInput: () => void; picked: () => void; rail: boolean; search: boolean }) {
-  const { chats, chat } = state;
+  const { chats, chat } = state, full = chats.length >= MAX_CHATS;
   // ---- the search ----
   const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -183,54 +183,87 @@ function ChatList({ state, focusInput, picked, rail, search }: { state: State; f
       if (e.altKey) {
         if (count.current && moveItem(li, to)) {
           (li.firstChild as HTMLElement).focus();
+          li.scrollIntoView({ block: 'nearest' });   // it has the focus already, so that alone may not scroll
           setStatus(li.textContent + ': ' + (to + 1) + ' of ' + all.length);
         }
       } else if (all[to]) (all[to].firstChild as HTMLElement).focus();
       else if (to < 0) field.current?.focus();
       else if (to >= all.length && fresh.current && !fresh.current.hidden) fresh.current.focus();
     };
-    let drag: { li: HTMLElement; id: number; y: number; touch: boolean; live: boolean; hold: number } | null = null;
+    // `y`: where the pointer went down; `at`: where it is; `grab`: how far
+    // under the row's top it holds it; `box`: what scrolls, the list or
+    // something around it; `owed`: scrolling not yet a whole pixel.
+    let drag: { li: HTMLElement; id: number; y: number; at: number; grab: number; box: HTMLElement; owed: number; touch: boolean; live: boolean; hold: number } | null = null;
+    const scroller = () => {
+      for (let n: HTMLElement | null = L; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+      return L;
+    };
+    // Where the pointer has the row, kept inside what shows of the list. Its
+    // middle past a neighbour's middle: they swap.
+    const place = () => {
+      const { li, box, at, grab } = drag!;
+      const list = L.getBoundingClientRect(), seen = box.getBoundingClientRect(), height = li.offsetHeight;
+      if (!height) return;   // hidden: nothing has a place
+      const first = Math.max(list.top, seen.top), last = Math.min(list.bottom, seen.bottom) - height;
+      // (and between the first place and the last: past them it would make the list longer)
+      const all = items(), end = all[all.length - 1];
+      const top = Math.max(all[0].offsetTop, Math.min(end.offsetTop + end.offsetHeight - height, Math.max(first, Math.min(last, at - grab)) - list.top - L.clientTop + L.scrollTop)), mid = top + height / 2;
+      for (let moved = true; moved;) {
+        moved = false;
+        const below = li.nextElementSibling as HTMLElement | null, above = li.previousElementSibling as HTMLElement | null, index = items().indexOf(li);
+        if (below && mid >= below.offsetTop + below.offsetHeight / 2) moved = moveItem(li, index + 1);
+        else if (above && mid <= above.offsetTop + above.offsetHeight / 2) moved = moveItem(li, index - 1);
+      }
+      li.style.translate = '0 ' + (top - li.offsetTop) + 'px';    // CSSOM: CSP-safe
+    };
+    // Held against an edge, the list scrolls on: two rows a second, up to ten
+    // with the row a whole row past it. Only the way the row was dragged, so
+    // one that is cut by the edge can be picked up without a jump.
+    const follow = (before: number) => requestAnimationFrame((now) => {
+      if (!drag || !drag.live) return;
+      if (!drag.li.offsetHeight) return finish();   // the menu has closed
+      const { box, at, y, grab, li } = drag, seen = box.getBoundingClientRect(), height = li.offsetHeight;
+      const past = at > y ? Math.max(0, at - grab + height - seen.bottom) : -Math.max(0, seen.top - at + grab);
+      if (past) {
+        drag.owed += Math.sign(past) * height * (2 + 8 * Math.min(1, Math.abs(past) / height)) * Math.min(now - before, 50) / 1000;
+        const whole = Math.trunc(drag.owed);
+        drag.owed -= whole; box.scrollTop += whole;
+      } else drag.owed = 0;
+      place();   // (the list can also have been scrolled with a wheel)
+      follow(now);
+    });
     const start = () => {
       if (!drag) return;
-      drag.live = true; dragged.current = true;
+      drag.live = true; dragged.current = true; drag.box = scroller();
       drag.li.setAttribute('data-dragging', '');
       L.setAttribute('data-arranging', '');
-      try { drag.li.setPointerCapture(drag.id); } catch { /* the pointer is gone */ }
+      // the list has the pointer, not the row, which loses it when it changes places
+      try { L.setPointerCapture(drag.id); } catch { /* the pointer is gone */ }
+      follow(performance.now());
     };
     const down = (e: PointerEvent) => {
       const li = itemOf(e.target);
       if (!li || e.button !== 0 || count.current < 2) return;
       dragged.current = false;
-      drag = { li, id: e.pointerId, y: e.clientY, touch: e.pointerType !== 'mouse', live: false, hold: 0 };
+      drag = { li, id: e.pointerId, y: e.clientY, at: e.clientY, grab: e.clientY - li.getBoundingClientRect().top, box: L, owed: 0, touch: e.pointerType !== 'mouse', live: false, hold: 0 };
       // touch: a hold starts it (a quick move is a scroll); mouse: moving does
       if (drag.touch) drag.hold = window.setTimeout(start, 350);
     };
     const move = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return;
-      let dy = e.clientY - drag.y;
+      drag.at = e.clientY;
       if (!drag.live) {
-        if (Math.abs(dy) < 4) return;
+        if (Math.abs(drag.at - drag.y) < 4) return;
         if (drag.touch) { clearTimeout(drag.hold); drag = null; return; }   // it was a scroll
         start();
       }
-      // Its middle past a neighbour's middle: they swap, and the pointer's
-      // start moves by as much, so it stays under the pointer.
-      const li = drag.li;
-      for (let moved = true; moved;) {
-        moved = false;
-        const mid = li.offsetTop + dy + li.offsetHeight / 2;
-        const below = li.nextElementSibling as HTMLElement | null, above = li.previousElementSibling as HTMLElement | null;
-        const at = items().indexOf(li), was = li.offsetTop;
-        if (below && mid > below.offsetTop + below.offsetHeight / 2) moved = moveItem(li, at + 1);
-        else if (above && mid < above.offsetTop + above.offsetHeight / 2) moved = moveItem(li, at - 1);
-        if (moved) { drag.y += li.offsetTop - was; dy = e.clientY - drag.y; }
-      }
-      li.style.translate = '0 ' + dy + 'px';    // CSSOM: CSP-safe
+      place();
     };
     // touch: once a drag has started, the list must not scroll under it
     const touch = (e: TouchEvent) => { if (drag && drag.live) e.preventDefault(); };
-    const drop = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
+    const drop = (e: PointerEvent) => { if (drag && e.pointerId === drag.id) finish(); };
+    const finish = () => {
+      if (!drag) return;
       clearTimeout(drag.hold);
       const li = drag.li, live = drag.live;
       drag = null;
@@ -244,10 +277,13 @@ function ChatList({ state, focusInput, picked, rail, search }: { state: State; f
       setTimeout(() => { dragged.current = false; }, 0);   // after the click this release makes
     };
     L.addEventListener('keydown', key); L.addEventListener('pointerdown', down); L.addEventListener('pointermove', move);
+    // the browser took the pointer: the drag ends there
+    const lost = (e: PointerEvent) => { if (e.target === L) drop(e); };
+    L.addEventListener('lostpointercapture', lost);
     L.addEventListener('touchmove', touch, { passive: false }); L.addEventListener('pointerup', drop); L.addEventListener('pointercancel', drop);
     return () => {
       L.removeEventListener('keydown', key); L.removeEventListener('pointerdown', down); L.removeEventListener('pointermove', move);
-      L.removeEventListener('touchmove', touch); L.removeEventListener('pointerup', drop); L.removeEventListener('pointercancel', drop);
+      L.removeEventListener('lostpointercapture', lost); L.removeEventListener('touchmove', touch); L.removeEventListener('pointerup', drop); L.removeEventListener('pointercancel', drop);
     };
   }, []);
   return (
@@ -275,8 +311,9 @@ function ChatList({ state, focusInput, picked, rail, search }: { state: State; f
         ))}
       </ul>
       <button type="button" className="menu-item" data-chat-new hidden={!chat.messages.length} ref={fresh}
+        aria-disabled={full || undefined} aria-description={full ? `${MAX_CHATS} chats at most. Delete one to start another.` : undefined}
         onKeyDown={(e) => { const last = list.current && list.current.lastElementChild; if (e.key === 'ArrowUp' && last) { e.preventDefault(); (last.firstChild as HTMLElement).focus(); } }}
-        onClick={() => { picked(); newChat(); focusInput(); }}>
+        onClick={() => { if (full) return; picked(); newChat(); focusInput(); }}>
         <Icon name="add" /><span>New chat</span>
       </button>
       {/* for screen readers: how to move a chat, and where it went */}

@@ -865,7 +865,7 @@
     cursor: grabbing;
   }
   .assistant-chats li[data-dragging] button { background: var(--state-hovered-tint); cursor: grabbing; }
-  .assistant-chats [data-arranging] { user-select: none; }
+  .assistant-chats [data-arranging] { user-select: none; cursor: grabbing; }
   .assistant-chats-status,
   .assistant-context-label {
     position: absolute;

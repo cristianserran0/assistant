@@ -39,7 +39,9 @@ export interface State {
 
 export const LIMIT = 12000;       // characters of a question (server/assistant.js, MAX_QUESTION)
 export const SHOW_FROM = 10000;   // the count shows from here
-const MAX_CHATS = 20;
+/** From here on no new chat is offered (Assistant.tsx). One is never dropped to
+    make room: only the visitor deletes a chat. */
+export const MAX_CHATS = 20;
 
 /* (There is no browser when the first screen is drawn: first.tsx.) */
 const browser = typeof window !== 'undefined';
@@ -89,9 +91,8 @@ function save() {
     specimen (the assistant patterns page) is shown, never stored. */
 function putChat(next: Chat) {
   const listedAlready = state.chats.some((c) => c.id === next.id);
-  let chats = listedAlready ? state.chats.map((c) => (c.id === next.id ? next : c))
+  const chats = listedAlready ? state.chats.map((c) => (c.id === next.id ? next : c))
     : !next.specimen && next.messages.length ? [next, ...state.chats] : state.chats;
-  chats = chats.slice(0, MAX_CHATS);
   set({ chats, chat: state.chat.id === next.id ? next : state.chat });
   save();
 }
@@ -361,14 +362,15 @@ export function findChats(chats: Chat[], search: string): Found[] {
 // ---- samples ----
 export interface Sample { id: string; name?: string; messages: Message[] }
 /** Chats to look at, after the visitor's own, up to the most a list holds:
-    never stored. Null takes them away. */
+    never stored. Null takes them away. With a full list there is no room for
+    the empty chat that may be open: the first one opens. */
 export function showSamples(list: Sample[] | null) {
   const own = state.chats.filter((c) => !c.specimen);
   const chats = [...own, ...(list || []).map((c) => ({ ...c, kept: false, updated: 0, specimen: true }))].slice(0, MAX_CHATS);
   const open = chats.find((c) => c.id === state.chat.id);
   const gone = !open && state.chats.some((c) => c.id === state.chat.id);
   if (gone) stop();
-  set({ chats, chat: open && !state.chat.messages.length ? open : gone ? chats[0] || blankChat() : state.chat });
+  set({ chats, chat: open && !state.chat.messages.length ? open : gone || (!state.chat.messages.length && chats.length >= MAX_CHATS) ? chats[0] || blankChat() : state.chat });
   save();
 }
 
