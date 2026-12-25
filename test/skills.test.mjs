@@ -2,7 +2,7 @@
    only hold what the sources say. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skill, pick, parts, find, findParts, about, adds, level, evidenceWriter } from '../server/skills.js';
+import { skill, pick, parts, find, findParts, about, adds, hints, level, evidenceWriter } from '../server/skills.js';
 import { assistant } from '../server/assistant.js';
 import { mcpSkills } from '../server/mcp-source.js';
 
@@ -99,6 +99,19 @@ test('evidence is about the thing it is given for', () => {
   assert.equal(about('Hiring designers', 'Hired and mentored'), 'yes');
   assert.equal(about('Healthcare', 'Digital health start-up'), 'no');
   assert.equal(about('Healthcare', 'Digital health start-up', { alike: { healthcare: ['health'] } }), 'yes');
+});
+
+test('each line of the question is told where to look', () => {
+  const look = hints('We are a tea shop.\n- Experience steeping at 80 degrees\n- Machine learning\n- Automotive', entries);
+  assert.match(look, /steeping at 80 degrees\n {2}- We grow it ourselves, in Kyoto, and steep it at 80 degrees\./);
+  assert.match(look, /Machine learning\n {2}- Machine learning came up once, as an idea\./);
+  assert.doesNotMatch(look, /Automotive/);
+});
+
+test('a sentence that claims the item, and its source does not, is only close', async () => {
+  const w = evidenceWriter(tea, entries, [source]);
+  await w.write('en\nOrganic steeping | steep it at 80 degrees | They do organic steeping. | yes\n');
+  assert.match(await w.end(), /Close: “We grow it ourselves, in Kyoto, and steep it at 80 degrees”/);
 });
 
 test('a sentence may not add to its source', () => {

@@ -67,6 +67,7 @@ export function pick(skills, question, named) {
 const SEARCHES = 12;        // a long text is searched in this many parts at most
 const EACH = 3;             // entries a part may add
 const ENTRIES = 12;         // entries given to the model
+const HINTED = 14;          // lines of the question given a hint
 const CHARS = 20_000;       // and no more text than this (~5,000 tokens)
 
 /** A long question cut into the things it asks for: its lines and sentences,
@@ -210,7 +211,7 @@ Then one line for each item, in this form, with nothing before or after:
 <the item, in a few words, with its numbers> | <a sentence copied from the EVIDENCE> | <your sentence> | <yes or near>
 - An item is one thing. When the visitor asks for two in one line (two languages, two tools), write two lines.
 - The copied sentence: one sentence or one line of the EVIDENCE, from its first word to its last, exactly as it is there. Never reword, translate, shorten, or join two. A program looks it up, and what it can't find is thrown away. When several show the item, copy the one that shows it best.
-- Your sentence: tells the visitor what the copied sentence says about the item, in the visitor's language, in 6 to 25 plain words, about "he" or "him". It says no more than the copied sentence and the title above it do: no name, number, or claim that isn't there. Never "the site says" or "this shows".
+- Your sentence: tells the visitor what the copied sentence says about the item, in the visitor's language, in 6 to 25 plain words, about "he" or "him". It says no more than the copied sentence and the title above it do: no name, number, or claim that isn't there. Say what he did or has, and where, with what is telling in the copied sentence; never only the item again ("He has experience with…"). Never "the site says" or "this shows".
 - End with "yes" only if the copied sentence, read alone, states the item itself. If it is about something close to it, and a reader would ask "and where does it say that?", end with "near".
 - When nothing in the EVIDENCE is even near, write hyphens: <the item> | - | - | near. A gap is a good answer. A sentence about something else is a bad one.
 - An item with a number (years, people, a budget) is "yes" only if the copied sentence has that number or more.
@@ -221,16 +222,24 @@ Running a kitchen | I led the kitchen of a hotel with twelve cooks. | He led a h
 Owning a budget | I set up the kitchen's suppliers. | He set up the kitchen's suppliers. | near
 Baking | - | - | near`;
 
-/** What the model is told: the skill, the form of the answer, and the evidence. */
-export const evidencePrompt = (s, entries) => `${s.instructions}
+/** What the model is told: the skill, the form of the answer, the evidence,
+    and where in it to look for each thing asked. */
+export function evidencePrompt(s, entries, question = '') {
+  const look = hints(question, entries, s);
+  return `${s.instructions}
 
 ${RULES}
 
 EVIDENCE
-${entries.map((e) => `### ${e.title}\n${e.text}`).join('\n\n')}`;
+${entries.map((e) => `### ${e.title}\n${e.text}`).join('\n\n')}${look ? `
+
+WHERE TO LOOK FIRST
+Sentences of the EVIDENCE that share words with a line of the question. Copy one when it shows the item. One that only shares a word with it does not: then look further, or write hyphens.
+${look}` : ''}`;
+}
 
 // ---- checking what the model wrote ----
-const GENERIC = new Set('a an and are as at be been by can do does for from had has have he him his how i in into is it its me my no not of on or our she so that the their them they this to up us was we were what when where which who with within you your about above across all also any both every more most other over own such than then very well while ability able background based deep excellent experience experienced expert expertise familiar familiarity good great hands ideally including knowledge nice plus preferred proficiency proficient proven record required similar skill skills solid strong track understanding use used using work worked working year years'.split(' '));
+const GENERIC = new Set('a an and are as at be been by can do does for from had has have he him his how i in into is it its me my no not of on or our she so that the their them they this to up us was we were what when where which who with within you your about above across all also any both every more most other over own such than then very well while ability able background based deep excellent experience experienced expert expertise familiar familiarity first good great hands ideally including knowledge nice plus preferred proficiency proficient proven record required similar skill skills solid strong track understanding use used using work worked working year years'.split(' '));
 /* A word without its ending: "designer", "designing", "designs" -> "design". */
 function stem(w) {
   let t = w;
@@ -270,6 +279,35 @@ export function about(item, text, { alike = {}, common = [] } = {}) {
   const most = Math.max(0, ...counts(text));
   return counts(item).every((n) => n <= most) ? 'yes' : 'near';
 }
+/** Where to look: for each line of what was asked, the sentences that share
+    most of its words, the rarest counting most. A small model given 20,000
+    characters misses what is in them; it is good at judging two sentences. */
+export function hints(question, entries, { alike = {}, common = [] } = {}) {
+  const usual = new Set(common.map(stem)), all = [], often = new Map();
+  for (const e of entries) for (const raw of e.text.split('\n')) for (const text of sentences(plain(raw))) {
+    const n = words(text).length;
+    if (n < FEWEST || n > MOST) continue;
+    const own = stems(text);
+    all.push({ text, own, e });
+    for (const w of own) often.set(w, (often.get(w) || 0) + 1);
+  }
+  const rare = (w) => Math.log(1 + all.length / (1 + (often.get(stem(w)) || 0)));
+  // a word itself, or the rarest of those that answer it
+  const worth = (w, own) => (own.has(stem(w)) ? rare(w)
+    : Math.max(0, ...(alike[Object.keys(alike).find((k) => stem(k) === stem(w))] || []).filter((x) => own.has(stem(x))).map(rare)));
+  const out = [];
+  for (const l of question.split(/\n+|(?<=[.;!?])\s+/)) {
+    const line = plain(l), told = content(line), some = told.filter((w) => !usual.has(stem(w))), telling = some.length ? some : told;
+    if (!telling.length || /:$/.test(line) || words(line).length > 30 || out.length >= HINTED) continue;
+    const best = all.filter((x) => about(line, `${x.e.title} ${x.text}`, { alike, common }) === 'yes')
+      .map((x) => ({ text: x.text, score: telling.reduce((n, w) => n + worth(w, x.own), 0) }))
+      .filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+    const top = [...new Set(best.map((x) => x.text))].slice(0, 3);
+    if (top.length) out.push(`${line}\n${top.map((t) => '  - ' + t).join('\n')}`);
+  }
+  return out.join('\n');
+}
+
 /** What a sentence says that its source does not: names and numbers, and
     (English) the item's own words. */
 export function adds(sentence, item, text, { english = true, known = new Set(), alike = {}, ours = [] } = {}) {
@@ -347,8 +385,10 @@ export function evidenceWriter(s, entries, sources, { origin = '' } = {}) {
     const near = fits === 'near' || (verdict && /near/i.test(verdict[1]));
     const extra = own && !NONE.test(own) && own.length <= LONGEST ? adds(own, item, shows + ' ' + hits.map((h) => h.entry.text).join(' '), { english, known, alike, ours }) : ['(none)'];
     if (extra.length && extra[0] !== '(none)') console.warn('assistant: a sentence that says more than its source, left out:', extra.join(', '), '|', own.slice(0, 200));
+    // it claimed the item, and its source does not have the item's words
+    const short = near || content(item).some((w) => extra.includes(w));
     const text = extra.length ? quoted(hits) : own.replace(/[.\s]*$/, '.');
-    items.push({ item, weight, fit: near ? 'near' : 'yes', text: `- **${item}**: ${near ? say.near + ' ' : ''}${text}${source(entry)}` });
+    items.push({ item, weight, fit: short ? 'near' : 'yes', text: `- **${item}**: ${short ? say.near + ' ' : ''}${text}${source(entry)}` });
   }
   const listed = (list) => { try { return new Intl.ListFormat(lang === 'en' ? 'en-US' : lang, { type: 'conjunction' }).format(list); } catch { return list.join(', '); } };
   return {

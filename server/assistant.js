@@ -223,7 +223,7 @@ ${text}
   async function evidence(skill, question, address = '') {
     const picked = await gather(sources, question, skill.facts);
     return {
-      system: evidencePrompt(skill, picked),
+      system: evidencePrompt(skill, picked, question),
       read: readList(null, picked),
       writer: evidenceWriter(skill, picked, sources, { origin: address }),
     };

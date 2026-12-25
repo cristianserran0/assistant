@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- For each line of the question, the model is shown the sentences of the sources that share its
+  rarest words: a small model missed what was in 20,000 characters.
+- A sentence that claims the item where its source does not have the item's words is only close.
+
 ## 0.3.0
 
 - An answer made of evidence reads as sentences with a source each, not as quotations. The server
