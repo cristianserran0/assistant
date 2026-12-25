@@ -91,3 +91,9 @@ test('without a cache, or with one that fails, it still answers', async () => {
   assert.equal(text(await (await a2a(send('m1'), env)).json()), 'Answer 2');
   console.error = quiet;
 });
+
+test('an agent gets the answer written ahead, with whole addresses, and no model call', async () => {
+  const { a2a } = assistant({ system: '', model: 'm', origin: 'https://tea.example', quick: ({ question }) => (question === 'How hot?' ? { text: 'See [Tea](/tea/).' } : null) });
+  const out = await (await a2a(send('m9'), { AI: { run: async () => { throw new Error('called'); } } })).json();
+  assert.match(JSON.stringify(out), /See \[Tea\]\(https:\/\/tea\.example\/tea\/\)\./);
+});

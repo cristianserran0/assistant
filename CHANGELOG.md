@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.17
+
+- Another agent (`a2a`) gets an answer written ahead (`quick`) too, with whole addresses.
+- `quick` is given the chat's messages, to know a question that follows one of its answers.
+
 ## 0.3.16
 
 - A skill can say what comes close at most (`partly`), whatever the model made of it.

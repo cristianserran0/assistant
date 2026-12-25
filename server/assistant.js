@@ -14,7 +14,7 @@
    keep      optional: ({ req, env, ctx, body, question, page }) ->
              (stream, outcome) => stream, to record a question with its
              answer. Without it nothing is recorded.
-   quick     optional: ({ question, page }) -> { text, read, suggestions }
+   quick     optional: ({ question, page, messages }) -> { text, read, suggestions }
              | null. An answer written ahead for this exact question:
              sent down the same stream, recorded with the outcome
              "written", and the model is not called.
@@ -260,7 +260,7 @@ ${skill.instructions}` : told);
     const kept = keep ? await keep({ req, env, ctx, body, question }) : (stream) => stream;
 
     // An answer written ahead for this question: no search, no model.
-    const ready = quick ? quick({ question, page: body.page }) : null;
+    const ready = quick ? quick({ question, page: body.page, messages }) : null;
     if (ready) return sse(kept(textStream(ready.text, true), 'written'), ready.read, ready.suggestions);
 
     const users = messages.filter((m) => m.role === 'user');
@@ -364,6 +364,9 @@ ${skill.instructions}` : told);
     const answer = async () => {
       if (await limited(req, env, 'a2a:')) throw { code: -32000, message: 'Rate limited: try again in a minute' };
       const reply = (text) => ({ messageId: crypto.randomUUID(), text });
+      // An answer written ahead is the same for an agent, with whole addresses.
+      const ready = quick ? quick({ question, page: null }) : null;
+      if (ready) return reply(ready.text.replace(/\]\(\//g, `](${origin}/`));
       if (env.MOCK_AI === '1') return reply(mock.a2a || 'A mock answer.');
       if (!env.AI) throw { code: -32603, message: 'The assistant is unavailable' };
       try {
