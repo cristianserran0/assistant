@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5
+
+- Another agent's message sent again (same `messageId` and text, within ten minutes) gets the first
+  answer: it ran the model again, and spent the allowance twice (`server/once.js`). While the first
+  is being written, the second waits for it. Pass `ctx` to `a2a`, so an answer is finished when its
+  caller has gone.
+
 ## 0.3.4
 
 - What a job ad offers ("Benefits: a company car") is not a requirement.

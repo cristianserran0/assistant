@@ -44,6 +44,7 @@
    The browser never talks to the model: the AI binding is server-side only. */
 
 import { pick, gather, evidencePrompt, evidenceWriter, rewritten } from './skills.js';
+import { once } from './once.js';
 
 const HISTORY = 12;            // turns replayed; more adds latency and cost, little else
 const MAX_CHARS = 6000;        // per earlier message in the chat, and a screenshot's text
@@ -343,8 +344,9 @@ ${skill.instructions}` : told);
      in view. No Origin check (its callers are servers, not pages), so the
      per-caller rate limit is what holds it; the daily AI allowance is the
      ceiling, and refusing past it never bills. Questions asked here are
-     not recorded. */
-  async function a2a(req, env) {
+     not recorded. The same message sent again gets the same answer, without
+     the model (once.js); a failure is not kept, so sending again tries again. */
+  async function a2a(req, env, ctx) {
     const rpc = (id, result, error) => json(200, error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result });
     let body;
     try { body = await req.json(); } catch { return rpc(null, null, { code: -32700, message: 'Parse error' }); }
@@ -356,27 +358,37 @@ ${skill.instructions}` : told);
       ? msg.parts.filter((p) => p && p.kind === 'text' && typeof p.text === 'string').map((p) => p.text).join('\n').trim().slice(0, MAX_CHARS)
       : '';
     if (!question) return rpc(id, null, { code: -32602, message: 'Invalid params: a message with a text part' });
-    if (await limited(req, env, 'a2a:')) return rpc(id, null, { code: -32000, message: 'Rate limited: try again in a minute' });
-    const reply = (text) => rpc(id, {
-      kind: 'message', role: 'agent', messageId: crypto.randomUUID(),
-      contextId: typeof msg.contextId === 'string' ? msg.contextId.slice(0, 100) : undefined,
-      parts: [{ kind: 'text', text }],
-    });
-    if (env.MOCK_AI === '1') return reply(mock.a2a || 'A mock answer.');
-    if (!env.AI) return rpc(id, null, { code: -32603, message: 'The assistant is unavailable' });
+    const answer = async () => {
+      if (await limited(req, env, 'a2a:')) throw { code: -32000, message: 'Rate limited: try again in a minute' };
+      const reply = (text) => ({ messageId: crypto.randomUUID(), text });
+      if (env.MOCK_AI === '1') return reply(mock.a2a || 'A mock answer.');
+      if (!env.AI) throw { code: -32603, message: 'The assistant is unavailable' };
+      try {
+        const skill = await skillFor(question);
+        const made = skill && skill.answer === 'evidence' ? await evidence(skill, question, origin) : null;
+        const out = await env.AI.run(model, {
+          messages: [{ role: 'system', content: made ? made.system : skilled((await prompt(question, null)).system, skill) + a2aNote }, { role: 'user', content: question }],
+          max_tokens: made ? EVIDENCE_TOKENS : maxTokens,
+          ...modelOptions,
+        });
+        const text = String((out && (out.response ?? out.choices?.[0]?.message?.content)) || '').trim();
+        return reply((made ? await made.writer.write(text + '\n') + await made.writer.end() : text).trim() || "I don't know.");
+      } catch (err) {
+        console.error('a2a: model call failed', err);
+        throw { code: -32603, message: isQuota(err) ? 'Daily allowance used up: try again tomorrow' : 'The assistant is unavailable' };
+      }
+    };
     try {
-      const skill = await skillFor(question);
-      const made = skill && skill.answer === 'evidence' ? await evidence(skill, question, origin) : null;
-      const out = await env.AI.run(model, {
-        messages: [{ role: 'system', content: made ? made.system : skilled((await prompt(question, null)).system, skill) + a2aNote }, { role: 'user', content: question }],
-        max_tokens: made ? EVIDENCE_TOKENS : maxTokens,
-        ...modelOptions,
+      const { messageId, text } = typeof msg.messageId === 'string' && msg.messageId
+        ? await once(req, ctx, [msg.messageId, question], answer)
+        : await answer();
+      return rpc(id, {
+        kind: 'message', role: 'agent', messageId,
+        contextId: typeof msg.contextId === 'string' ? msg.contextId.slice(0, 100) : undefined,
+        parts: [{ kind: 'text', text }],
       });
-      const text = String((out && (out.response ?? out.choices?.[0]?.message?.content)) || '').trim();
-      return reply((made ? await made.writer.write(text + '\n') + await made.writer.end() : text).trim() || "I don't know.");
     } catch (err) {
-      console.error('a2a: model call failed', err);
-      return rpc(id, null, { code: -32603, message: isQuota(err) ? 'Daily allowance used up: try again tomorrow' : 'The assistant is unavailable' });
+      return rpc(id, null, err && err.code ? err : { code: -32603, message: 'The assistant is unavailable' });
     }
   }
 

@@ -64,9 +64,12 @@ const { ask, image, a2a } = assistant({
   model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
 });
 // ask: POST /api/ask · image: POST /api/image · a2a: for other agents (Agent2Agent)
+// each is called with (request, env, ctx)
 ```
 
 A source is code in the same Worker, or a site behind an MCP server, with `mcpSource(url)` from `assistant/server/mcp-source.js`. The search is done in code before one call to the model, which is never given tools to call: a question costs one call. A site can also have answers written ahead (`quick`), which cost none.
+
+An agent that sends a message again, with the same `messageId`, within ten minutes gets the first answer, and the model is not called again. If the first is still being written, it waits for it. A failure is not kept. [`server/once.js`](server/once.js) says what this does not promise.
 
 ### Skills
 
