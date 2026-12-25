@@ -114,9 +114,10 @@ function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void 
    header's title, or in a rail where the host has one (host.rail): never
    both, since its order is changed by dragging and from the keyboard.
    `picked`: a chat was chosen (the menu closes). `search`: a field over the
-   list, by a chat's name or what was said in it (csds, dropdown.css). */
+   list, by a chat's name or what was said in it (csds, dropdown.css). `rail`:
+   it is drawn beside other lists, so it has a label; alone in a menu it has none. */
 const Marked = ({ of }: { of: Piece[] }) => <>{of.map(([text, hit], i) => (hit ? <mark key={i}>{text}</mark> : text))}</>;
-function ChatList({ state, focusInput, picked, search }: { state: State; focusInput: () => void; picked: () => void; search: boolean }) {
+function ChatList({ state, focusInput, picked, rail, search }: { state: State; focusInput: () => void; picked: () => void; rail: boolean; search: boolean }) {
   const { chats, chat } = state;
   // ---- the search ----
   const field = useRef<HTMLInputElement>(null);
@@ -258,7 +259,7 @@ function ChatList({ state, focusInput, picked, search }: { state: State; focusIn
             ref={field} value={query} onChange={(e) => look(e.target.value)} onKeyDown={searchKey} />
           <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" aria-label="Clear search" onClick={() => { look(''); field.current!.focus(); }}><Icon name="close" /></button>
         </div>
-      ) : <p className="menu-label">Chats</p>}
+      ) : rail && <p className="menu-label">Chats</p>}
       <ul className="menu" data-chat-list ref={list} aria-label="Chats">
         {!found.length && looking && <li className="menu-empty">No chats found</li>}
         {found.map(({ chat: c, title, line }, i) => (
@@ -328,7 +329,7 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
   const from = useRef(0);
   if (!from.current && typeof window !== 'undefined') from.current = +getComputedStyle(document.documentElement).getPropertyValue('--menu-search-min') || Infinity;
   const search = !rail && chats.length >= (from.current || Infinity);
-  const list = <ChatList state={state} focusInput={focusInput} picked={() => hide(chatsMenu.current)} search={search} />;
+  const list = <ChatList state={state} focusInput={focusInput} picked={() => hide(chatsMenu.current)} rail={!!rail} search={search} />;
   return (
     <header className="assistant-header" inert={inert}>
       {/* No chats yet: no title at all. Then the open chat's, "New chat" while it is empty. */}

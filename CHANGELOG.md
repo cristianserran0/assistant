@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The menu of chats has no "Chats" label: it is the only list there. A rail keeps it, beside
+  other lists. (csds 0.9.0)
+
 ## 0.4.0
 
 - The menu of chats has a search from as many chats as the design system says (csds 0.8.0,
