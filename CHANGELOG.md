@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.8
+
+- An answer made of evidence is judged by what a sentence means, not only by the words it shares.
+  Words copied right that share none with the item are shown as close when the model is sure,
+  where they were called missing ("measurable impact", and a sentence about revenue).
+- An item can be shown by two sentences, each checked alone and with its own source, and counts once.
+- After the verdict, the model's own view in two sentences. It may name nothing and no number, does
+  not inflate, and does not stand without what is missing (`view`).
+- What a company says of itself ("a community of 100 designers", "About us") is not asked for, and a
+  heading alone in its line, without a colon, ends the part before it.
+- A strong fit needs at least 70% shown outright: close ones no longer add up to it.
+- `tidy`, for how a site says some things ("with" a client, never "at").
+
 ## 0.3.7
 
 - The name a job ad opens with is not one of its requirements.

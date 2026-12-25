@@ -56,7 +56,7 @@ const MAX_QUESTION = 12_000 + MAX_CHARS + 100;
 // the instructions and the page in view take up to ~8,000, the answer
 // 600. 40,000 characters is ~10,000 tokens: the oldest go first.
 const MAX_CHAT = 40_000;
-const EVIDENCE_TOKENS = 1200;  // an answer made of evidence is written with its copies, which are not shown
+const EVIDENCE_TOKENS = 1600;  // an answer made of evidence is written with its copies, which are not shown
 const FOUND_MAX = 4;           // entries added per question, over all sources
 const FOUND_CHARS = 7000;      // and no more text than this
 const MAX_IMAGE = 2_000_000;   // characters of data URL: a 1600px JPEG is well under

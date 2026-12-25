@@ -2,7 +2,7 @@
    only hold what the sources say. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skill, pick, parts, gather, find, findParts, about, adds, hints, level, evidenceWriter, checked, restated } from '../server/skills.js';
+import { skill, pick, parts, gather, find, findParts, about, adds, hints, level, evidenceWriter, view, checked, restated } from '../server/skills.js';
 import { assistant } from '../server/assistant.js';
 import { mcpSkills } from '../server/mcp-source.js';
 
@@ -97,6 +97,7 @@ test('evidence is about the thing it is given for', () => {
   assert.equal(about('8+ years as a designer', 'With 17+ years as a designer'), 'yes');
   assert.equal(about('Leading 50 designers', 'Led up to 8 designers in 2024'), 'near');
   assert.equal(about('Hiring designers', 'Hired and mentored'), 'yes');
+  assert.equal(about('Fluent French', 'English: Fluent (C2)'), 'no');
   assert.equal(about('Healthcare', 'Digital health start-up'), 'no');
   assert.equal(about('Healthcare', 'Digital health start-up', { alike: { healthcare: ['health'] } }), 'yes');
 });
@@ -145,6 +146,7 @@ test('the verdict comes from what was found', () => {
   const of = (...fits) => fits.map((fit) => ({ fit, weight: 1 }));
   assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'yes', 'gap')), 'strong');
   assert.equal(level(of('yes', 'yes', 'yes', 'near', 'gap')), 'good');
+  assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'near', 'near')), 'good', 'close is not shown');
   assert.equal(level(of('yes', 'yes', 'gap', 'gap')), 'partial');
   assert.equal(level(of('near', 'gap', 'gap', 'gap')), 'poor');
   assert.equal(level([{ fit: 'yes', weight: 1 }, { fit: 'yes', weight: 1 }, { fit: 'gap', weight: 0.5 }]), 'strong');
@@ -162,7 +164,7 @@ test('the answer holds only what was found', async () => {
     'Organic | steep it at 80 degrees | It is steeped at 80 degrees. | yes',
     '**From Uji** | Sencha | 2019 harvest from Uji | The Sencha is from Uji, picked in 2018. | yes',
     'Some prose it was told not to write'].join('\n'), seen) }, {});
-  assert.equal(await shown(res), 'partial: 2 + 1 of 6.\n\n- **Grown in Kyoto**: The shop grows it in Kyoto. [^Tea](/tea/#green)\n- **Learns by machine**: Close: It came up once, as an idea. [^Tea](/tea/#green)\n- **From Uji**: Sencha, 2019 harvest from Uji. [^Shop](/shop/)\n\nNot found: Loved at Google, Cheap, and Organic. Come by.');
+  assert.equal(await shown(res), 'partial: 2 + 2 of 6.\n\n- **Grown in Kyoto**: The shop grows it in Kyoto. [^Tea](/tea/#green)\n- **Learns by machine**: Close: It came up once, as an idea. [^Tea](/tea/#green)\n- **Organic**: Close: It is steeped at 80 degrees. [^Tea](/tea/#green)\n- **From Uji**: Sencha, 2019 harvest from Uji. [^Shop](/shop/)\n\nNot found: Loved at Google and Cheap. Come by.');
   assert.equal(seen.length, 1, 'one call to the model');
   assert.doesNotMatch(seen[0].messages[0].content, /RULES/);
   assert.match(seen[0].messages[0].content, /List what the tea must be[\s\S]*EVIDENCE[\s\S]*Kyoto/);
@@ -263,4 +265,53 @@ test('one verdict in a chat: asked again it is the same, without the model, and 
   assert.equal(await put([...chat, { role: 'user', content: 'did you read it all?' }]), 'Fine.');
   assert.match(seen[0].messages[0].content, /^RULES[\s\S]*WHAT YOU CHECKED EARLIER[\s\S]*It is partial[\s\S]*in Kyoto[^\n]*\[Tea\]\(\/tea\/\)/);
   assert.equal(await put([{ role: 'user', content: 'is it a good one?' }]), 'Fine.', 'with nothing checked, the model answers');
+});
+
+test('other words are close when the model is sure, and an abbreviation has to be there', async () => {
+  const w = evidenceWriter(tea, entries, [source]);
+  await w.write('en\nOrganic | steep it at 80 degrees | It is steeped at 80 degrees. | near\nISO 3103 | steep it at 80 degrees | It is steeped at 80 degrees. | yes\nHot | steep it at 80 degrees | It is steeped at 80 degrees. | yes\n');
+  assert.match(await w.end(), /^poor: 0 \+ 1 of 3\.\n\n- \*\*Hot\*\*: Close: [^\n]*\n\nNot found: Organic and ISO 3103\./);
+});
+
+test('one thing shown twice counts once, each sentence with its own source', async () => {
+  const w = evidenceWriter(tea, entries, [source]);
+  await w.write('en\nHarvest from Japan | 2019 harvest from Uji | The harvest is from Uji. | yes\nHarvest from Japan | We grow it ourselves, in Kyoto | It is from Kyoto. | near\nSencha | Sencha | 2019 harvest from Uji | It has a Sencha. | yes\n');
+  const out = await w.end();
+  assert.match(out, /^strong: 2 \+ 0 of 2/);
+  assert.doesNotMatch(out, /Kyoto/, 'what is only close is not shown beside what shows it');
+  const two = [{ path: '/a/', page: 'A', title: 'A', text: 'Led a team of cooks in Rome.' }, { path: '/b/', page: 'B', title: 'B', text: 'Led a team of bakers in Oslo.' }];
+  const both = evidenceWriter(tea, two, []);
+  await both.write('en\nLeading a team | Led a team of cooks in Rome. | He led cooks in Rome. | yes\nleading a team | Led a team of bakers in Oslo. | He led bakers in Oslo. | yes\nLeading a team | Led a team of bakers in Oslo. | He led bakers in Rome. | yes\n');
+  assert.match(await both.end(), /^strong: 1 \+ 0 of 1\.\n\n- \*\*Leading a team\*\*: He led cooks in Rome\. \[\^A\]\(\/a\/\) He led bakers in Oslo\. \[\^B\]\(\/b\/\)\n\n/);
+});
+
+test('the view holds judgement, and nothing that would have to be checked', async () => {
+  const items = [{ item: 'Leading a kitchen', fit: 'yes' }, { item: 'Owning a budget', fit: 'gap' }], known = new Set(['rome', 'noma']);
+  const say = (text) => view(text, items, { known, ours: ['Tom'], question: 'Knows HACCP' });
+  const good = 'Running a kitchen is the heart of this job, and Tom has done it. Nothing shows he has held a budget, which matters less here.';
+  assert.equal(say(good), good);
+  assert.equal(say('He ran the kitchen at Noma with care.'), '');
+  assert.equal(say('Noma shows how well he leads a kitchen.'), '', 'also as the first word');
+  assert.equal(say('He led a kitchen of 12 cooks. He led twelve cooks at once.'), '');
+  assert.equal(say('He is a strong fit for this kitchen.'), '');
+  assert.equal(say('He has looked after the budget for years.'), '', 'a gap is not praised');
+  assert.equal(say('Leading a kitchen is what he does best here.'), '', 'praise does not stand alone when something is missing');
+  assert.equal(view('Leading a kitchen is what he does best here.', items.slice(0, 1)), 'Leading a kitchen is what he does best here.');
+  assert.equal(say('He has led kitchens at scale. A budget is missing.'), 'A budget is missing.');
+  const asked = 'Running a kitchen in Rome matters most, and there is no sign of 40 cooks.';
+  assert.equal(view(asked, items, { known, question: 'Lead 40 cooks in Rome' }), asked, 'what is missing may be named as it was asked');
+  const w = evidenceWriter(tea, entries, [source]);
+  await w.write('en\nKyoto | We grow it ourselves, in Kyoto | It is from Kyoto. | yes\nCheap | - | - | near\nVIEW | Where it grows matters most here, and that is certain. Google loves it too. The price is missing.\n');
+  const out = await w.end();
+  assert.equal(out.split('\n\n')[1], 'Where it grows matters most here, and that is certain. The price is missing.');
+  assert.equal(restated(out), 'partial: 1 + 0 of 2.\n\nWhere it grows matters most here, and that is certain. The price is missing.\n\nNot found: Cheap. Come by.');
+});
+
+test('what a company says of itself is not asked for, and what comes after it is', () => {
+  const ad = 'Head of Tea\nAbout us\nWe are a shop with 50 million cups.\nMachine learning since 2010.\nWhat you bring\n- Kyoto\nTea making is a community of 100 people in Kyoto.\nWe are looking for steeping at 80 degrees.';
+  const look = hints(ad, entries);
+  assert.doesNotMatch(look, /million|2010|community/);
+  assert.match(look, /^Kyoto\n/m);
+  assert.match(look, /looking for steeping/);
+  assert.match(hints('Benefits\nA company car in Kyoto\nRequirements\nSteeping', entries), /^Steeping/);
 });
