@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.13
+
+- "Running workshops" is looked for as workshops, not as running.
+
 ## 0.3.12
 
 - What an answer made of evidence did not find is something to check in a conversation, in the view and in the

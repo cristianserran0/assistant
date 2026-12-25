@@ -377,7 +377,7 @@ function read(e) {
 }
 
 // how a task begins, whatever it is about
-const ANY_TASK = /^(?:appl|own|driv|influenc|support|ensur|shap|defin|help|work|deliver|creat|develop|collaborat|partner|build|contribut|evolv|improv|translat|champion|set|act|bring|us(?:e|ing)$)/i;
+const ANY_TASK = /^(?:run(?:s|ning)?$|conduct|hold|appl|own|driv|influenc|support|ensur|shap|defin|help|work|deliver|creat|develop|collaborat|partner|build|contribut|evolv|improv|translat|champion|set|act|bring|us(?:e|ing)$)/i;
 
 /** Where to look: for each line of what was asked, the sentences that share
     most of its words, the rarest counting most. A small model given 20,000
