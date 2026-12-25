@@ -20,12 +20,15 @@
                   the check that evidence is about it: { healthcare: ['health'] }
        leave,     a pattern for what is asked but cannot be shown, and is left out
                   of the count, unless more is asked with it: traits ("a team player")
+       lacks,     (thing asked for, its line in the question) -> true when it is known
+                  not to be there: a known gap, which counts nothing, whatever the
+                  model found. What is only not found is a question, and counts half
        tidy,      a sentence of the model's -> as it may be said here ("at" a client: "with")
        again,     question -> true when it asks for the verdict once more ("so is it
                   a good one?"). After an answer made of evidence, it gets that
                   answer's verdict again, in code (restated, below)
        say,       the assistant's own words around the evidence, by language:
-                  { en: { verdict, near, gaps, close, nothing }, de: { … } }.
+                  { en: { verdict, near, gaps, lacks, close, nothing }, de: { … } }.
                   verdict({ level, met, near, total }) is the answer's first
                   line; level is strong, good, partial, or poor (level, below)
      })
@@ -438,14 +441,14 @@ export function adds(sentence, item, text, { english = true, known = new Set(), 
 
 /** How well it all fits, from what was found and nothing else: an item that is
     met counts whole, and one that is close, or was not found, half: a site that
-    does not say it is a question, not a no. What is only nice to have weighs
-    half as much. That alone would never go under half, so a fit is poor when
+    does not say it is a question, not a no. A known gap ("lack") counts
+    nothing. What is only nice to have weighs half as much. That alone would never go under half, so a fit is poor when
     less than a quarter is shown (a close one counting half there, and one not
     found nothing). In code, so the answer cannot be talked into praise. */
 export function level(items) {
   const all = items.reduce((n, i) => n + i.weight, 0);
   const share = (worth) => (all ? items.reduce((n, i) => n + i.weight * worth[i.fit], 0) / all : 0);
-  const score = share({ yes: 1, near: 0.5, gap: 0.5 }), shown = share({ yes: 1, near: 0.5, gap: 0 });
+  const score = share({ yes: 1, near: 0.5, gap: 0.5, lack: 0 }), shown = share({ yes: 1, near: 0.5, gap: 0, lack: 0 });
   return shown < 0.25 ? 'poor' : score >= 0.85 - 1e-9 ? 'strong' : score >= 0.7 - 1e-9 ? 'good' : 'partial';
 }
 
@@ -468,7 +471,7 @@ export function view(text, items, { known = new Set(), ours = [], question = '' 
   const mine = new Set(ours.map((w) => w.toLowerCase())), short = new Set(abbreviations(question).map((w) => w.toLowerCase()));
   const theirs = new Set(words(question).map((x) => x.w));
   const of = (...fits) => new Set(items.filter((i) => fits.includes(i.fit)).flatMap((i) => content(i.item).map(stem)));
-  const found = of('yes'), gaps = [...of('gap', 'near')].filter((w) => !found.has(w));
+  const found = of('yes'), gaps = [...of('gap', 'near', 'lack')].filter((w) => !found.has(w));
   const kept = plain(text).split(/(?<=[.!?])\s+/).filter((s) => {
     const lacks = LACKS.test(s), all = words(s), own = new Set(all.map((x) => stem(x.w)));
     const named = [...names(s), ...(known.has(all[0]?.w) ? [s.match(/[\p{L}\p{N}]+/u)[0]] : [])]
@@ -485,7 +488,7 @@ export function view(text, items, { known = new Set(), ours = [], question = '' 
   return view.join(' ');
 }
 
-const EN = { verdict: null, near: 'Not stated as such. What comes close:', gaps: 'I didn’t find these on the site: {items}.', close: '', nothing: 'I couldn’t find anything to check in that.' };
+const EN = { verdict: null, near: 'Not stated as such. What comes close:', gaps: 'I didn’t find these on the site: {items}.', lacks: 'Known gaps: {items}.', close: '', nothing: 'I couldn’t find anything to check in that.' };
 const NONE = /^(?:[-–—\s]*|none|n\/a|not (?:covered|found|shown|on the site).*)$/i;
 const LONGEST = 260;   // characters in a sentence of the model's
 
@@ -494,7 +497,7 @@ const LONGEST = 260;   // characters in a sentence of the model's
     needs them all. (The app reveals it word by word either way.) */
 export function evidenceWriter(s, entries, sources, { origin = '', question = '' } = {}) {
   let pending = '', lang = 'en', say = { ...EN, ...(s.say && s.say.en) };
-  const alike = s.alike || {}, ours = s.names || [], items = [];   // { item, key, fit: yes | near | gap, weight, shown: [{ fit, text, from }] }
+  const alike = s.alike || {}, ours = s.names || [], items = [];   // { item, key, fit: yes | near | gap | lack, weight, shown: [{ fit, text, from }] }
   const tidy = (text) => (s.tidy ? s.tidy(text) : text);
   let opinion = '', came = '';
   // The line of the question an item is from: the model shortens "a team of 50
@@ -598,11 +601,13 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     async end() {
       await line(pending);
       if (!items.length) { console.warn('assistant: nothing to check in what the model wrote:', came.slice(0, 300)); return say.nothing; }
-      const of = (fit) => items.filter((i) => i.fit === fit), gaps = of('gap').map((i) => i.item);
+      if (s.lacks) for (const i of items) if (s.lacks(i.item, from(i.item).text)) i.fit = 'lack';
+      const of = (fit) => items.filter((i) => i.fit === fit), gaps = of('gap').map((i) => i.item), lacks = of('lack').map((i) => i.item);
       return [
         say.verdict ? say.verdict({ level: level(items), met: of('yes').length, near: of('near').length, total: items.length }) : '',
         view(opinion, items, { known: properNames(), ours, question }),
-        items.filter((i) => i.shown.length).map(told).join('\n'),
+        items.filter((i) => i.shown.length && i.fit !== 'lack').map(told).join('\n'),
+        lacks.length ? say.lacks.replace('{items}', () => listed(lacks)) : '',
         [gaps.length ? say.gaps.replace('{items}', () => listed(gaps)) : '', say.close].filter(Boolean).join(' '),
       ].filter(Boolean).join('\n\n');
     },

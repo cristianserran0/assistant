@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.15
+
+- A skill can say what is known not to be there (`lacks`): a known gap counts nothing and is named as one. Only what
+  was not found counts half.
+
 ## 0.3.14
 
 - What was not found counts half in the verdict, as what is close does: it is a question, not a no. Strong is from 85%

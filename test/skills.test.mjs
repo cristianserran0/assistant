@@ -152,6 +152,7 @@ test('the verdict comes from what was found', () => {
   assert.equal(level(of('yes', 'gap', 'gap', 'near')), 'partial');
   assert.equal(level(of('near', 'near', 'near', 'near')), 'partial');
   assert.equal(level(of('gap', 'gap', 'gap', 'gap')), 'poor', 'halves alone are no fit');
+  assert.equal(level(of('yes', 'yes', 'lack', 'lack')), 'partial', 'a known gap counts nothing');
   assert.equal(level(of('near', 'gap', 'gap', 'gap')), 'poor');
   assert.equal(level([{ fit: 'yes', weight: 1 }, { fit: 'yes', weight: 1 }, { fit: 'gap', weight: 0.5 }]), 'strong');
 });
@@ -332,4 +333,11 @@ test('a tool or a language an item names has to be in its source', async () => {
   assert.equal(await fit('Motion design in After Effects, Figma is a plus'), 'partial');
   assert.equal(await fit('Motion Design Skills'), 'strong');
   assert.equal(await fit('Experience with UX and Design Systems'), 'strong');
+});
+
+test('a known gap is named as one, whatever the model found', async () => {
+  const cv = [{ path: '/', page: 'CV', title: 'CV', text: 'He speaks English. He led a team of 8 people.' }];
+  const w = evidenceWriter({ ...tea, lacks: (item) => /french/i.test(item) }, cv, []);
+  await w.write('en\nLed a team | He led a team of 8 people | He led a team of 8 people. | yes\nFluent French | He speaks English | He speaks English. | near\nBaking | - | - | no\n');
+  assert.equal(await w.end(), 'partial: 1 + 0 of 3.\n\n- **Led a team**: He led a team of 8 people. [^CV](/)\n\nKnown gaps: Fluent French.\n\nNot found: Baking. Come by.');
 });
