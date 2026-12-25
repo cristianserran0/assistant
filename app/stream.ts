@@ -265,7 +265,14 @@ export function renderInline(parent, text) {
   while ((m = INLINE.exec(text))) {
     if (m.index > at) parent.appendChild(document.createTextNode(text.slice(at, m.index)));
     var node;
-    if (m[1] !== undefined) {
+    var from = m[1] !== undefined && /^\^(.+)$/.exec(m[1]);
+    if (from && PAGE.test(m[2])) {
+      // [^CV](/#skills) -- where what was just said comes from: the system's
+      // source chip. On the page the visitor is on, it takes them to the part.
+      node = document.createElement('a'); node.className = 'source'; node.href = m[2]; node.textContent = from[1];
+      if (here(m[2])) node.setAttribute('data-go', '');
+      else if (/\.(pdf|txt)$/i.test(node.pathname)) node.target = '_blank';
+    } else if (m[1] !== undefined) {
       // go:/path#section -- the assistant taking the visitor somewhere
       // (the page moves: host.ts, goTo): a link of this site, any page,
       // the one they are on included.
@@ -276,7 +283,7 @@ export function renderInline(parent, text) {
         if (go) node.setAttribute('data-go', '');
         // another site, or a file, opens in a new tab
         else if (/^http/.test(node.protocol) && (node.host !== location.host || /\.pdf$/i.test(node.pathname))) node.target = '_blank';
-      } else node = document.createTextNode(m[1]);
+      } else node = document.createTextNode(from ? from[1] : m[1]);
     } else if (m[3] !== undefined) {   // ***both***
       node = document.createElement('strong'); var em = document.createElement('em'); em.textContent = m[3]; node.appendChild(em);
     } else if (m[4] !== undefined) { node = document.createElement('strong'); node.textContent = m[4]; }

@@ -617,8 +617,8 @@
     height: var(--icon-size);
     color: var(--text-subtle);
   }
-  .assistant-md a { color: var(--text-strong); text-decoration-color: var(--mark); }
-  .assistant-md a:hover { color: var(--link); }
+  .assistant-md a:not(.source) { color: var(--text-strong); text-decoration-color: var(--mark); }
+  .assistant-md a:not(.source):hover { color: var(--link); }
 
   /* a newly revealed word fades in; stream.ts keeps the fade's place
      across re-renders with a negative animation-delay */

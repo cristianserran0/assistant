@@ -80,7 +80,7 @@ assistant({ …, skills: [
 ] });
 ```
 
-With `answer: 'evidence'` the model does not write the answer. It copies the words that show each thing, the server looks them up in the sources, and the visitor reads the source's own sentence with a link to it. What is not there is said not to be. See [`server/skills.js`](server/skills.js).
+With `answer: 'evidence'` the model names each thing, copies the words that show it, and says it in a sentence. The visitor reads that sentence with its source beside it, once the server has found the words in the sources, that they are about the thing, and that the sentence adds nothing to them. What fails is said to be missing. The verdict on top is worked out from what was found, not written by the model. See [`server/skills.js`](server/skills.js).
 
 `mcpSkills(url, { use })` takes the skills of another tool from its MCP server, only those named in `use`.
 

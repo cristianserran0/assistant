@@ -71,7 +71,7 @@ export function cardsFor(m: Message): Card[] {
 export function plainOf(m: Message) {
   if (m.md === undefined) return (m.text || []).join('\n\n');
   return m.md
-    .replace(/\[([^\]]*)\]\((?:go:)?([^)\s]+)\)/g, (_all, t, u) => t + ' (' + new URL(u, location.origin).href + ')')
+    .replace(/\[\^?([^\]]*)\]\((?:go:)?([^)\s]+)\)/g, (_all, t, u) => t + ' (' + new URL(u, location.origin).href + ')')
     .replace(/\*\*([^*]+)\*\*|\*([^*\n]+)\*/g, '$1$2')
     .replace(/^(\s*)[*•]\s+/gm, '$1- ')
     .trim();

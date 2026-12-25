@@ -2,7 +2,7 @@
    only hold what the sources say. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skill, pick, parts, find, findParts, evidenceWriter } from '../server/skills.js';
+import { skill, pick, parts, find, findParts, about, adds, level, evidenceWriter } from '../server/skills.js';
 import { assistant } from '../server/assistant.js';
 import { mcpSkills } from '../server/mcp-source.js';
 
@@ -18,7 +18,7 @@ const entries = [
   { path: '/shop/', page: 'Shop', title: 'Shop', text: '| Tea | Year |\n| Sencha | 2019 harvest from Uji |' },
 ];
 const source = { search: (q, o = {}) => entries.slice(0, o.max || 4), read: () => null };
-const say = { en: { near: 'Close:', none: 'Not found.', close: 'Come by.' }, de: { none: 'Nicht gefunden.' } };
+const say = { en: { verdict: (v) => `${v.level}: ${v.met} + ${v.near} of ${v.total}.`, near: 'Close:', gaps: 'Not found: {items}.', close: 'Come by.' }, de: { gaps: 'Nicht gefunden: {items}.' } };
 const tea = skill(FILE, { when: (q) => /check/.test(q), answer: 'evidence', say });
 const post = (body) => new Request('https://example.com/', { method: 'POST', body: JSON.stringify(body) });
 /* a model that says `text`, a few letters at a time */
@@ -81,14 +81,58 @@ test('a quotation that joins two lines gives both, or nothing', async () => {
   assert.deepEqual(findParts('Fluent English, Fluent German', cv), []);
   assert.deepEqual(findParts('English: Fluent (C2), Finnish: Native', cv), []);
   const w = evidenceWriter(tea, cv, []);
-  assert.match(await w.write('en\nLanguages | English: Fluent (C2), German: Intermediate (B1) | yes\n'), /: “English: Fluent \(C2\)”, “German: Intermediate \(B1\)” \(\[CV\]\(\/#skills\)\)\n$/);
+  await w.write('en\nEnglish and German | English: Fluent (C2), German: Intermediate (B1) | He speaks fluent English and intermediate German. | yes\n');
+  assert.match(await w.end(), /- \*\*English and German\*\*: He speaks fluent English and intermediate German\. \[\^CV\]\(\/#skills\)\n/);
+});
+
+test('evidence is about the thing it is given for', () => {
+  assert.equal(about('Automation experience', 'I do my best work as an in-house designer'), 'no');
+  assert.equal(about('Automation experience', 'The design grew to cover automations'), 'yes');
+  assert.equal(about('Automotive', 'The design grew to cover automations'), 'no');
+  const common = ['design', 'designer'];
+  assert.equal(about('API design', '17 years as a designer', { common }), 'no');
+  assert.equal(about('Building API tools', 'Built tools for editors'), 'near');
+  assert.equal(about('Product designer', '17 years as a designer', { common }), 'no');
+  assert.equal(about('Designer', '17 years as a designer', { common }), 'yes');
+  assert.equal(about('8+ years as a designer', 'With 17+ years as a designer'), 'yes');
+  assert.equal(about('Leading 50 designers', 'Led up to 8 designers in 2024'), 'near');
+  assert.equal(about('Hiring designers', 'Hired and mentored'), 'yes');
+  assert.equal(about('Healthcare', 'Digital health start-up'), 'no');
+  assert.equal(about('Healthcare', 'Digital health start-up', { alike: { healthcare: ['health'] } }), 'yes');
+});
+
+test('a sentence may not add to its source', () => {
+  const text = 'Led the creation of Coworker, an AI assistant';
+  assert.deepEqual(adds('He led the creation of Coworker, an AI assistant.', 'AI products', text), []);
+  assert.deepEqual(adds('He led AI products at Google.', 'AI products', text), ['Google', 'products']);
+  assert.deepEqual(adds('He owned the budget of Coworker.', 'Owning a budget', text), ['owning', 'budget']);
+  assert.deepEqual(adds('Tom led 12 people on Coworker.', 'Leading people', text, { ours: ['Tom'] }).sort(), ['12', 'people']);
+  assert.deepEqual(adds('Er hat bei Google einen Assistenten gestaltet.', 'KI', text, { english: false, known: new Set(['google']) }), ['Google']);
+  assert.deepEqual(adds('Er hat den Assistenten Coworker gestaltet.', 'KI', text, { english: false, known: new Set(['google']) }), []);
+});
+
+test('the verdict comes from what was found', () => {
+  const of = (...fits) => fits.map((fit) => ({ fit, weight: 1 }));
+  assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'yes', 'gap')), 'strong');
+  assert.equal(level(of('yes', 'yes', 'yes', 'near', 'gap')), 'good');
+  assert.equal(level(of('yes', 'yes', 'gap', 'gap')), 'partial');
+  assert.equal(level(of('near', 'gap', 'gap', 'gap')), 'poor');
+  assert.equal(level([{ fit: 'yes', weight: 1 }, { fit: 'yes', weight: 1 }, { fit: 'gap', weight: 0.5 }]), 'strong');
 });
 
 test('the answer holds only what was found', async () => {
   const seen = [];
   const { ask } = assistant({ system: 'RULES', sources: [source], model: 'm', skills: [tea] });
-  const res = await ask(post({ messages: [{ role: 'user', content: 'check this tea' }] }), { AI: model('en\nGrown by the shop | We grow it ourselves, in Kyoto\n- **Loved at Google** | Google loves our tea more than any other\n3. Cheap | - | near\n- Shipped abroad | Machine learning came up once, as an idea. | near\n**From Uji** | Sencha | 2019 harvest from Uji | yes\nSome prose it was told not to write', seen) }, {});
-  assert.equal(await shown(res), '- **Grown by the shop**: “We grow it ourselves, in Kyoto, and steep it at 80 degrees” ([Tea](/tea/#green))\n- **Loved at Google**: Not found.\n- **Cheap**: Not found.\n- **Shipped abroad**: Close: “Machine learning came up once, as an idea” ([Tea](/tea/#green))\n- **From Uji**: “Sencha, 2019 harvest from Uji” ([Shop](/shop/))\n\nCome by.');
+  const res = await ask(post({ messages: [{ role: 'user', content: 'check this tea' }] }), { AI: model([
+    'en',
+    'Grown in Kyoto | We grow it ourselves, in Kyoto | The shop grows it in Kyoto. | yes',
+    '- **Loved at Google** | Google loves our tea more than any other | Google loves it. | yes',
+    '3. Cheap (nice to have) | - | - | near',
+    '- Learns by machine | Machine learning came up once, as an idea. | It came up once, as an idea. | near',
+    'Organic | steep it at 80 degrees | It is steeped at 80 degrees. | yes',
+    '**From Uji** | Sencha | 2019 harvest from Uji | The Sencha is from Uji, picked in 2018. | yes',
+    'Some prose it was told not to write'].join('\n'), seen) }, {});
+  assert.equal(await shown(res), 'partial: 2 + 1 of 6.\n\n- **Grown in Kyoto**: The shop grows it in Kyoto. [^Tea](/tea/#green)\n- **Learns by machine**: Close: It came up once, as an idea. [^Tea](/tea/#green)\n- **From Uji**: “Sencha, 2019 harvest from Uji” [^Shop](/shop/)\n\nNot found: Loved at Google, Cheap, and Organic. Come by.');
   assert.equal(seen.length, 1, 'one call to the model');
   assert.doesNotMatch(seen[0].messages[0].content, /RULES/);
   assert.match(seen[0].messages[0].content, /List what the tea must be[\s\S]*EVIDENCE[\s\S]*Kyoto/);
@@ -96,14 +140,14 @@ test('the answer holds only what was found', async () => {
 
 test('an answer in the visitor’s language, and one with nothing in it', async () => {
   const w = evidenceWriter(tea, entries, [source]);
-  assert.equal(await w.write('de\nBillig | -\n') + await w.end(), '- **Billig**: Nicht gefunden.\n\nCome by.');
+  assert.equal(await w.write('de\nBillig | - | - | near\n') + await w.end(), 'poor: 0 + 0 of 1.\n\nNicht gefunden: Billig. Come by.');
   const none = evidenceWriter(tea, entries, [source]);
   assert.match(await none.write('I am sorry, I cannot.\n') + await none.end(), /couldn’t find anything to check/);
 });
 
 test('another agent gets whole addresses', async () => {
   const { a2a } = assistant({ system: '', sources: [source], model: 'm', skills: [tea], origin: 'https://tea.example' });
-  const res = await a2a(post({ jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'check it' }] } } }), { AI: model('en\nGrown | We grow it ourselves') });
+  const res = await a2a(post({ jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'check it' }] } } }), { AI: model('en\nKyoto | We grow it ourselves | The shop grows it. | yes') });
   assert.match((await res.json()).result.parts[0].text, /\(\[Tea\]\(https:\/\/tea\.example\/tea\/#green\)\)/);
 });
 

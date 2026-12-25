@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- An answer made of evidence reads as sentences with a source each, not as quotations. The server
+  holds each sentence to its source: it has to be about the thing asked for, and may add no name,
+  number, or claim. A sentence that does is replaced by the source's own words.
+- It opens with a verdict (`say.verdict`), worked out in code from what was found, and closes with
+  everything that was not, in one line (`say.gaps`, in place of `say.none`).
+- `alike`, `common`, and `names`, options of a skill: the site's words that answer a word asked for,
+  words that show nothing because every page has them, and whom it is about.
+- `[^Page](/address)` in an answer is a source: the system's chip (`csds/core/components/source.css`,
+  csds 0.6.0). It also works for the page the visitor is on, where it goes to the part.
+
 ## 0.2.1
 
 - A quotation that joins separate lines of a source ("English: Fluent, German: Intermediate") is
