@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.11
+
+- What an item names only as a plus does not count against the rest of it: "Fluent English, German is a plus".
+
 ## 0.3.10
 
 - A tool or a language that an item names has to be in its source: motion design does not show

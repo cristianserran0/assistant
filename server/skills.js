@@ -307,8 +307,11 @@ const abbreviations = (text) => (text.match(/\b(?=\w*[A-Z]\w*[A-Z])\w+\b/g) || [
 
 /* What an item names that its source does not have, a tool or a language: "motion
    design in After Effects" is not shown by motion design. Not in an item written
-   With Capitals Throughout, where they tell nothing. */
-function unnamed(item, text, alike) {
+   With Capitals Throughout, where they tell nothing, nor in the part that is only
+   a plus ("Fluent English, German is a plus"). */
+const EXTRA = /\b(?:plus|bonus|ideally|preferabl[ye]|preferred|nice to have|advantage)\b/i;
+function unnamed(whole, text, alike) {
+  const parts = whole.split(/[,;(]/), item = parts.filter((p, i) => !i || !EXTRA.test(p)).join(',');
   const all = item.match(/\p{L}[\p{L}\p{N}]*/gu) || [], big = all.filter((w) => /^\p{Lu}/u.test(w));
   if (big.length > 1 && big.length > all.length * 0.6) return [];
   const there = stems(text);

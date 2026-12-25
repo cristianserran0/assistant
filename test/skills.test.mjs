@@ -322,6 +322,8 @@ test('a tool or a language an item names has to be in its source', async () => {
   const fit = async (item) => { const w = evidenceWriter({ ...tea, alike: { ux: ['design'] } }, cv, []); await w.write(`en\n${item} | motion design, Figma, and design systems | He does motion design. | yes\n`); return (await w.end()).split(':')[0]; };
   assert.equal(await fit('Motion design in After Effects'), 'partial');
   assert.equal(await fit('Motion design in Figma'), 'strong');
+  assert.equal(await fit('Motion design in Figma, After Effects is a plus'), 'strong');
+  assert.equal(await fit('Motion design in After Effects, Figma is a plus'), 'partial');
   assert.equal(await fit('Motion Design Skills'), 'strong');
   assert.equal(await fit('Experience with UX and Design Systems'), 'strong');
 });
