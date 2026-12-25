@@ -236,6 +236,16 @@ test('what cannot be shown is left out of the count', async () => {
   assert.match(await w.end(), /^strong: 1 \+ 0 of 1\.\n\n- \*\*Kyoto[^\n]*\n\nCome by\.$/);
 });
 
+test('a trait beside something else asked for is not a reason to leave it out, and a title is', async () => {
+  const question = 'Head of Tea, Kyoto\nWe sell tea.\n- Grow the harvest in Kyoto, and be friendly\n- Machine learning\n- Automotive';
+  const w = evidenceWriter({ ...tea, leave: /friendly/i }, entries, [source], { question });
+  await w.write('en\nHead of Tea | - | - | near\nGrow the harvest in Kyoto, and be friendly | We grow it ourselves, in Kyoto | It is from Kyoto. | yes\nAutomotive | - | - | near\n');
+  assert.match(await w.end(), /^partial: 1 \+ 0 of 2[\s\S]*Not found: Automotive\./);
+  const list = evidenceWriter(tea, entries, [source], { question: 'Experience with tea\nKyoto\nMachine learning\nAutomotive' });
+  await list.write('en\nExperience with tea | - | - | near\n');
+  assert.match(await list.end(), /Not found: Experience with tea/);
+});
+
 test('one verdict in a chat: asked again it is the same, without the model, and another question is told it', async () => {
   const bold = { en: { ...say.en, verdict: (v) => `**It is ${v.level}.** ${v.met} of ${v.total}.` } };
   const again = skill(FILE, { when: (q) => /check/.test(q), answer: 'evidence', say: bold, again: (q) => /is it a good one/.test(q) });
@@ -251,6 +261,6 @@ test('one verdict in a chat: asked again it is the same, without the model, and 
   assert.equal(await put([...between, { role: 'user', content: 'so is it a good one?' }]), last);
   assert.equal(seen.length, 0, 'the model is not asked');
   assert.equal(await put([...chat, { role: 'user', content: 'did you read it all?' }]), 'Fine.');
-  assert.match(seen[0].messages[0].content, /^RULES[\s\S]*WHAT YOU CHECKED EARLIER[\s\S]*It is partial[\s\S]*Kyoto/);
+  assert.match(seen[0].messages[0].content, /^RULES[\s\S]*WHAT YOU CHECKED EARLIER[\s\S]*It is partial[\s\S]*in Kyoto[^\n]*\[Tea\]\(\/tea\/\)/);
   assert.equal(await put([{ role: 'user', content: 'is it a good one?' }]), 'Fine.', 'with nothing checked, the model answers');
 });

@@ -19,7 +19,7 @@
        alike,     for a word of what is asked, the words here that answer it, for
                   the check that evidence is about it: { healthcare: ['health'] }
        leave,     a pattern for what is asked but cannot be shown, and is left out
-                  of the count: traits ("a team player")
+                  of the count, unless more is asked with it: traits ("a team player")
        again,     question -> true when it asks for the verdict once more ("so is it
                   a good one?"). After an answer made of evidence, it gets that
                   answer's verdict again, in code (restated, below)
@@ -348,7 +348,7 @@ function read(e) {
 /** Where to look: for each line of what was asked, the sentences that share
     most of its words, the rarest counting most. A small model given 20,000
     characters misses what is in them; it is good at judging two sentences. */
-export function hints(question, entries, { alike = {}, common = [] } = {}) {
+export function hints(question, entries, { alike = {}, common = [] } = {}, address = false) {
   const all = [], often = new Map();
   for (const e of entries) for (const x of read(e)) {
     all.push(x);
@@ -371,7 +371,7 @@ export function hints(question, entries, { alike = {}, common = [] } = {}) {
       const fits = score > 0 ? judge(a, x, x.title, alike) : 'no';
       if (fits !== 'no') found.push({ x, score: fits === 'yes' ? score : score / 2 });
     }
-    return found.sort((p, q) => q.score - p.score).slice(0, 6).map(({ x }) => x.text + (x.e.page && x.e.page !== given ? ` [${x.e.page}]` : ''));
+    return found.sort((p, q) => q.score - p.score).slice(0, 6).map(({ x }) => x.text + (address ? (x.e.page && x.e.path ? ` [${x.e.page}](${x.e.path})` : '') : x.e.page && x.e.page !== given ? ` [${x.e.page}]` : ''));
   };
   const out = [];
   for (const line of asked(question)) {
@@ -428,6 +428,10 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const best = every.map((l) => ({ ...l, share: its.filter((w) => l.own.has(w)).length / (its.length || 1) })).sort((a, b) => b.share - a.share)[0];
     return best && best.share >= 0.6 ? best : { text: '', offer: false };
   };
+  // What the text opens with is the name of the thing, not something it asks for.
+  const first = (question.trim().split('\n')[0] || '').trim(), run1 = words(first).map((x) => x.w).join(' ');
+  const named = every.length > 3 && run1.split(' ').length <= 10 && !/^[-•*\d]|[.;:!?]$|\b(?:experience (?:with|in|of)|years?|ability|knowledge|skills?)\b/i.test(first);
+  const isTitle = (item) => named && ` ${run1} `.startsWith(` ${words(item).map((x) => x.w).join(' ')} `);
   const known = new Set(entries.flatMap((e) => names(e.text)).map((w) => words(w)[0].w));
 
   // Where it is from: "[^CV](/#skills)" is a source, which the app draws as a
@@ -458,7 +462,9 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const extraItem = /\(?\s*nice.to.have\s*\)?\s*$/i;
     const item = plain(first).replace(extraItem, '').replace(/[[\]():]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!item || /^<.*>$/.test(first)) return;
-    if (from(item).offer || (s.leave && s.leave.test(item))) return;
+    if (from(item).offer || isTitle(item)) return;
+    // "an empathetic leader" is a trait; "grow a team, and be empathetic" asks for more
+    if (s.leave && s.leave.test(item) && content(item.replace(new RegExp(s.leave.source, 'giu'), ' ')).length < 2) return;
     const weight = extraItem.test(plain(first)) ? 0.5 : 1;
     // From the end: its verdict, its sentence, and what is left is the copy
     // (which may be a row of a table, with bars of its own).
@@ -538,9 +544,9 @@ You checked what the visitor gave you against every page of the site, the case s
 """
 ${restated(answer)}
 """
-Never give another verdict, or say that the fit is better or worse than that. Asked about something it lists as missing, look below and in the facts: if it is there, say what he did, and at which company, exactly as it is told; if not, say it isn't on the site. The company is the one the sentence is about, never one from another sentence. Never "might", or "suggests".
-Sentences of the site about what was asked (their page is in brackets):
-${hints(question, all, skill)}`;
+Never give another verdict, or say that the fit is better or worse than that. Asked about something it lists as missing, look below and in the facts: if it is there, say what he did, and at which company, exactly as it is told; if not, say it isn't on the site. The company is the one the sentence is about, never one from another sentence. Never "might", or "suggests". Link a page only for a sentence that has it below, with that name and address.
+Sentences of the site about what was asked, each with its page:
+${hints(question, all, skill, true)}`;
 
 /** The words in one "data:" line of the model's stream. */
 export function said(line) {

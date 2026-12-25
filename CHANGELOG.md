@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.7
+
+- The name a job ad opens with is not one of its requirements.
+- `leave` leaves out an item that is only a trait, not one that asks for more beside it.
+- A question after a check gets the address of each sentence's page: it linked one page under
+  another's name.
+
 ## 0.3.6
 
 - One verdict in a chat: asked for it again ("so is he a good fit?", a skill's `again`), an answer
