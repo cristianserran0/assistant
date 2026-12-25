@@ -12,6 +12,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { config } from './config';
 import { host, safe, type Controls } from './host';
+import { findIn, markFound, reveal } from './find';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, type Message } from './data';
 import {
@@ -337,10 +338,12 @@ function useRail(): HTMLElement | null {
   return rail;
 }
 
-function Header({ state, inert, focusInput }: { state: State; inert: boolean; focusInput: () => void }) {
+function Header({ state, inert, focusInput, onFind, more }: { state: State; inert: boolean; focusInput: () => void; onFind: () => void; more: RefObject<HTMLButtonElement | null> }) {
   const { chats, chat } = state;
   const title = useRef<HTMLButtonElement>(null), chatsMenu = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null), moreMenu = useRef<HTMLDivElement>(null);
+  const moreMenu = useRef<HTMLDivElement>(null);
+  // what a chat with nothing in it yet has no use for, and why
+  const none = !chat.messages.length, locked = none ? { 'aria-disabled': true, 'aria-description': 'Nothing in this chat yet.' } as const : {};
   const { close, closeKeys } = host();
   useEffect(() => {
     const a = chatsMenu.current!, b = moreMenu.current!;
@@ -390,12 +393,14 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
           <header className="dropdown-title"><strong>{titleOf(chat)}</strong><small>{chat.kept ? 'Kept for your next visit' : 'Not kept'}</small></header>
           <div className="menu-separator" role="separator" />
           <ul className="menu">
-            <li><button type="button" className="menu-item" data-assistant-rename disabled={!chat.messages.length}
-              onClick={() => { hide(moreMenu.current); setRenaming(chat.id); }}><Icon name="pen" twin /><span>Rename chat</span></button></li>
+            <li><button type="button" className="menu-item" data-assistant-find {...locked}
+              onClick={() => { if (none) return; hide(moreMenu.current); onFind(); }}><Icon name="search" /><span>Find in chat</span></button></li>
+            <li><button type="button" className="menu-item" data-assistant-rename {...locked}
+              onClick={() => { if (none) return; hide(moreMenu.current); setRenaming(chat.id); }}><Icon name="pen" twin /><span>Rename chat</span></button></li>
             <li><button type="button" className="menu-item" data-assistant-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
             <li className="menu-separator" role="separator" />
-            <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear disabled={!chat.messages.length}
-              onClick={() => { clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
+            <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear {...locked}
+              onClick={() => { if (none) return; clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
         {close && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
@@ -590,6 +595,73 @@ function TurnItem({ turn }: { turn: Turn }) {
   );
 }
 
+// ---- finding words in the open chat ----
+/* The design system's find bar (csds, scoped/find-bar.css). `asked` counts up
+   each time it is asked for, and is 0 while it is closed. */
+function FindBar({ asked, inert, log, taken, onClose }: { asked: number; inert: boolean; log: RefObject<HTMLOListElement | null>; taken: () => void; onClose: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [count, setCount] = useState({ at: 0, all: 0 });
+  const found = useRef<Range[]>([]), at = useRef(0), from = useRef<Range | null>(null);
+  const go = (to: number, move = true) => {
+    const all = found.current.length;
+    at.current = all ? (to + all) % all : 0;
+    markFound(found.current, at.current);
+    setCount({ at: at.current, all });
+    const now = found.current[at.current];
+    if (!now) return;
+    from.current = now;
+    if (move) { taken(); reveal(now, log.current!); }   // (an answer being written must not scroll it back)
+  };
+  // Typed: the first match from the one you were on, or from what is in view.
+  const look = (text: string) => {
+    const L = log.current!, top = L.getBoundingClientRect().top, was = from.current;
+    setQuery(text);
+    found.current = findIn(L, text);
+    if (!text.trim()) from.current = null;
+    go(Math.max(0, found.current.findIndex((r) => (was && was.startContainer.isConnected ? r.compareBoundaryPoints(Range.START_TO_START, was) >= 0 : r.getBoundingClientRect().top >= top))));
+  };
+  useLayoutEffect(() => {
+    if (!asked) { found.current = []; from.current = null; markFound([], 0); return; }
+    field.current!.focus({ preventScroll: true }); field.current!.select();
+  }, [asked]);
+  // opened again, it starts empty; until then the words stay, to fade out with it
+  const open = useRef(false);
+  if (asked && !open.current) { if (query) setQuery(''); if (count.all) setCount({ at: 0, all: 0 }); }
+  open.current = !!asked;
+  // the chat changes while it is open (an answer is being written): found again, without moving
+  useEffect(() => {
+    if (!asked || !query.trim()) return;
+    let soon = 0;
+    const again = () => {
+      soon = 0;
+      found.current = findIn(log.current!, query);
+      go(Math.min(at.current, Math.max(0, found.current.length - 1)), false);
+    };
+    // every so often, not once it pauses: an answer being written doesn't
+    const seen = new MutationObserver(() => { soon ||= window.setTimeout(again, 150); });
+    seen.observe(log.current!, { childList: true, characterData: true, subtree: true });
+    return () => { clearTimeout(soon); seen.disconnect(); };
+  }, [asked, query]);
+  const key = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+    else if (e.key === 'Enter' && e.target === field.current) { e.preventDefault(); go(at.current + (e.shiftKey ? -1 : 1)); }
+  };
+  const none = !count.all || undefined;
+  return (
+    <div className="find-bar" role="search" aria-label="Find in chat" hidden={!asked} inert={inert} onKeyDown={key}>
+      <Icon name="search" />
+      <input className="field" data-type="ghost" type="search" placeholder="Find in chat" aria-label="Find in chat" autoComplete="off" spellCheck={false} enterKeyHint="next"
+        ref={field} value={query} onChange={(e) => look(e.target.value)} />
+      <span className="find-count" role="status">{!query.trim() ? '' : count.all ? `${count.at + 1} of ${count.all}` : 'No matches'}</span>
+      <button type="button" className="button" data-type="ghost" data-has-text="false" aria-label="Previous match" aria-disabled={none} onClick={() => go(at.current - 1)}><Icon name="arrow-up" /></button>
+      <button type="button" className="button" data-type="ghost" data-has-text="false" aria-label="Next match" aria-disabled={none} onClick={() => go(at.current + 1)}><Icon name="arrow-down" /></button>
+      <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" aria-label="Close find" onClick={onClose}><Icon name="close" /></button>
+    </div>
+  );
+}
+
 // ---- the thread: the blank state, the log, Jump to latest ----
 /* The scroll model. The newest question is
    pinned to the TOP and the reply grows down into empty space below it,
@@ -600,7 +672,7 @@ function TurnItem({ turn }: { turn: Turn }) {
               short reply, or a resting tail under a long one.
      the visitor scrolls during a turn: hands off until their next send. */
 const JUMP_SLACK = 24;   // px the latest message may hide before "jump" shows
-function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRated: (r: Rated) => void }) {
+function Thread({ state, inert, onRated, finding, onFound }: { state: State; inert: boolean; onRated: (r: Rated) => void; finding: number; onFound: () => void }) {
   const { chat, turn } = state;
   // The answer that has just been written (the turn ended this render):
   // only that one fades in what comes under it.
@@ -714,6 +786,8 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
   const blank = blankState();
   const has = chat.messages.length > 0 || !!turn;
   return (
+    <>
+    <FindBar asked={finding} inert={inert} log={log} taken={() => scroll.current!.taken()} onClose={onFound} />
     <div className="assistant-thread" ref={thread} inert={inert}>
       {/* The blank state: a question, no greeting, and this room's first questions as cards. */}
       <section className="assistant-empty" aria-labelledby="assistant-empty-title" hidden={has}>
@@ -739,6 +813,7 @@ function Thread({ state, inert, onRated }: { state: State; inert: boolean; onRat
         <Icon name="arrow-down" />
       </button>
     </div>
+    </>
   );
 }
 
@@ -920,6 +995,11 @@ export function Assistant() {
   const focusInput = () => input.current?.focus({ preventScroll: true });
   const closeFeedback = () => setRated(null);
   const open = useRef(false); open.current = !!rated;
+  // the find bar: 0 while closed. It is about the open chat, and closes with it.
+  const [finding, setFinding] = useState(0), found = useRef(0), more = useRef<HTMLButtonElement>(null);
+  found.current = finding;
+  const closeFind = () => { setFinding(0); more.current?.focus({ preventScroll: true }); };
+  useEffect(() => setFinding(0), [state.chat.id]);
   // closed: focus goes back to the thumb that opened it (once the assistant is no longer inert)
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -928,13 +1008,13 @@ export function Assistant() {
   }, [rated]);
   useEffect(() => {
     inside.focus = focusInput;
-    // Escape closes the innermost layer first: the feedback dialog, then the assistant.
-    inside.escape = () => { if (!open.current) return false; closeFeedback(); return true; };
+    // Escape closes the innermost layer first: the feedback dialog, then the find bar, then the assistant.
+    inside.escape = () => { if (open.current) closeFeedback(); else if (found.current) closeFind(); else return false; return true; };
   }, []);
   return (
     <>
-      <Header state={state} inert={!!rated} focusInput={focusInput} />
-      <Thread state={state} inert={!!rated} onRated={setRated} />
+      <Header state={state} inert={!!rated} focusInput={focusInput} onFind={() => setFinding((n) => n + 1)} more={more} />
+      <Thread state={state} inert={!!rated} onRated={setRated} finding={finding} onFound={closeFind} />
       <PromptInput state={state} inert={!!rated} input={input} />
       <p className="assistant-disclaimer" inert={!!rated}>AI can make mistakes. Check what matters.</p>
       <Feedback rated={rated} onClose={closeFeedback} />

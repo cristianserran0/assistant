@@ -15,6 +15,7 @@
 @import "csds/core/components/field.css";
 @import "csds/core/components/menu-item.css";
 @import "csds/core/components/dropdown.css";
+@import "csds/scoped/find-bar.css";
 @import "../app/assistant.css";
 @import "csds/core/components/popup.css";
 @import "csds/core/components/modal.css";

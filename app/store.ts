@@ -313,7 +313,7 @@ export function titleOf(c: Chat) {
 // ---- finding a chat ----
 /** Lower case, no accents, straight apostrophes, one character for each, so a
     place in the result is the same place in the text. */
-function plain(text: string) {
+export function plain(text: string) {
   return text.replace(/[^\x20-\x7e]|[A-Z]/g, (c) => (c === '’' || c === '‘' ? "'" : c === '“' || c === '”' ? '"' : (c.normalize('NFD')[0] || c).toLowerCase()[0] || c));
 }
 /** A piece of text, and whether it is what was looked for. */

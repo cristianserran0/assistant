@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Find in chat, in More options: finds words in the open chat, marks them, and goes from one
+  to the next. Needs `csds/scoped/find-bar.css` (csds 0.11.0) in the page's styles.
+- In an empty chat, Find, Rename, and Delete say why they can't be used.
+
 ## 0.5.1
 
 - The search in the menu of chats looks only at their titles, not at what was said in them.
