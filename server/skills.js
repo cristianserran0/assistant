@@ -437,14 +437,16 @@ export function adds(sentence, item, text, { english = true, known = new Set(), 
 }
 
 /** How well it all fits, from what was found and nothing else: an item that is
-    met counts whole, one that comes close half, and what is only nice to have
-    weighs half as much. In code, so the answer cannot be talked into praise. */
+    met counts whole, and one that is close, or was not found, half: a site that
+    does not say it is a question, not a no. What is only nice to have weighs
+    half as much. That alone would never go under half, so a fit is poor when
+    less than a quarter is shown (a close one counting half there, and one not
+    found nothing). In code, so the answer cannot be talked into praise. */
 export function level(items) {
   const all = items.reduce((n, i) => n + i.weight, 0);
-  const share = all ? items.reduce((n, i) => n + i.weight * { yes: 1, near: 0.5, gap: 0 }[i.fit], 0) / all : 0;
-  // strong is shown, not nearly shown: most of it has to be met outright
-  const met = all ? items.reduce((n, i) => n + (i.fit === 'yes' ? i.weight : 0), 0) / all : 0;
-  return share >= 0.8 && met >= 0.7 ? 'strong' : share >= 0.6 ? 'good' : share >= 0.35 ? 'partial' : 'poor';
+  const share = (worth) => (all ? items.reduce((n, i) => n + i.weight * worth[i.fit], 0) / all : 0);
+  const score = share({ yes: 1, near: 0.5, gap: 0.5 }), shown = share({ yes: 1, near: 0.5, gap: 0 });
+  return shown < 0.25 ? 'poor' : score >= 0.85 - 1e-9 ? 'strong' : score >= 0.7 - 1e-9 ? 'good' : 'partial';
 }
 
 const VERDICT = /\b(?:strong|good|great|perfect|excellent|ideal|solid|partial|poor|weak|bad|clear|natural|right) (?:overall )?(?:fit|match|candidate|choice|hire)\b|\bfits? (?:the role |this role |the job )?(?:well|perfectly|poorly)\b|\b(?:hire|interview) him\b|\bpasst (?:sehr |nicht )?gut\b|\bencaja (?:muy )?bien\b/i;

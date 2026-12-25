@@ -147,7 +147,11 @@ test('the verdict comes from what was found', () => {
   assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'yes', 'gap')), 'strong');
   assert.equal(level(of('yes', 'yes', 'yes', 'near', 'gap')), 'good');
   assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'near', 'near')), 'good', 'close is not shown');
-  assert.equal(level(of('yes', 'yes', 'gap', 'gap')), 'partial');
+  assert.equal(level(of('yes', 'yes', 'gap', 'gap')), 'good', 'not found is a question, and counts half');
+  assert.equal(level(of('yes', 'yes', 'yes', 'yes', 'yes', 'yes', 'yes', 'gap', 'gap', 'gap')), 'strong');
+  assert.equal(level(of('yes', 'gap', 'gap', 'near')), 'partial');
+  assert.equal(level(of('near', 'near', 'near', 'near')), 'partial');
+  assert.equal(level(of('gap', 'gap', 'gap', 'gap')), 'poor', 'halves alone are no fit');
   assert.equal(level(of('near', 'gap', 'gap', 'gap')), 'poor');
   assert.equal(level([{ fit: 'yes', weight: 1 }, { fit: 'yes', weight: 1 }, { fit: 'gap', weight: 0.5 }]), 'strong');
 });
@@ -242,7 +246,7 @@ test('a trait beside something else asked for is not a reason to leave it out, a
   const question = 'Head of Tea, Kyoto\nWe sell tea.\n- Grow the harvest in Kyoto, and be friendly\n- Machine learning\n- Automotive';
   const w = evidenceWriter({ ...tea, leave: /friendly/i }, entries, [source], { question });
   await w.write('en\nHead of Tea | - | - | near\nGrow the harvest in Kyoto, and be friendly | We grow it ourselves, in Kyoto | It is from Kyoto. | yes\nAutomotive | - | - | near\n');
-  assert.match(await w.end(), /^partial: 1 \+ 0 of 2[\s\S]*Not found: Automotive\./);
+  assert.match(await w.end(), /^good: 1 \+ 0 of 2[\s\S]*Not found: Automotive\./);
   const list = evidenceWriter(tea, entries, [source], { question: 'Experience with tea\nKyoto\nMachine learning\nAutomotive' });
   await list.write('en\nExperience with tea | - | - | near\n');
   assert.match(await list.end(), /Not found: Experience with tea/);
@@ -306,7 +310,7 @@ test('the view holds judgement, and nothing that would have to be checked', asyn
   await w.write('en\nKyoto | We grow it ourselves, in Kyoto | It is from Kyoto. | yes\nCheap | - | - | near\nVIEW | Where it grows matters most here, and that is certain. Google loves it too. The price is missing.\n');
   const out = await w.end();
   assert.equal(out.split('\n\n')[1], 'Where it grows matters most here, and that is certain. The price is missing.');
-  assert.equal(restated(out), 'partial: 1 + 0 of 2.\n\nWhere it grows matters most here, and that is certain. The price is missing.\n\nNot found: Cheap. Come by.');
+  assert.equal(restated(out), 'good: 1 + 0 of 2.\n\nWhere it grows matters most here, and that is certain. The price is missing.\n\nNot found: Cheap. Come by.');
 });
 
 test('what a company says of itself is not asked for, and what comes after it is', () => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.14
+
+- What was not found counts half in the verdict, as what is close does: it is a question, not a no. Strong is from 85%
+  (70% shown), good from 70% (40% shown), and a fit is poor when less than a quarter is shown.
+
 ## 0.3.13
 
 - "Running workshops" is looked for as workshops, not as running.
