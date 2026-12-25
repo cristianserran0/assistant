@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+
+- Every line of the question is listed for the model, those nothing answers too, so a requirement
+  is not left out of the verdict; and a number asked for holds when the item leaves it out.
+- 0.3.2 took the quotation marks off sentences that begin with "We" or "My".
+
 ## 0.3.2
 
 - The source's own words, where they stand in for a sentence, are in quotation marks only when

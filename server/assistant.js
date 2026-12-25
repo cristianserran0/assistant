@@ -225,7 +225,7 @@ ${text}
     return {
       system: evidencePrompt(skill, picked, question),
       read: readList(null, picked),
-      writer: evidenceWriter(skill, picked, sources, { origin: address }),
+      writer: evidenceWriter(skill, picked, sources, { origin: address, question }),
     };
   }
   const skilled = (told, skill) => (skill ? `${told}

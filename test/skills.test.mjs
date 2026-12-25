@@ -105,7 +105,15 @@ test('each line of the question is told where to look', () => {
   const look = hints('We are a tea shop.\n- Experience steeping at 80 degrees\n- Machine learning\n- Automotive', entries);
   assert.match(look, /steeping at 80 degrees\n {2}- We grow it ourselves, in Kyoto, and steep it at 80 degrees\./);
   assert.match(look, /Machine learning\n {2}- Machine learning came up once, as an idea\./);
-  assert.doesNotMatch(look, /Automotive/);
+  assert.match(look, /Automotive\n {2}- \(no sentence shares its words\)/);
+  assert.doesNotMatch(hints('Requirements:\n- Kyoto', entries), /Requirements/);
+});
+
+test('a number the question asks for holds, also when the item leaves it out', async () => {
+  const cv = [{ path: '/', at: '/#cv', page: 'CV', title: 'CV', text: 'Led the design team, up to 8 designers at its peak.' }];
+  const say = async (question) => { const w = evidenceWriter(tea, cv, [], { question }); await w.write('en\nLead a design team | Led the design team, up to 8 designers at its peak. | He led a design team of up to 8. | yes\n'); return w.end(); };
+  assert.match(await say('Responsibilities: lead a team of 50 designers in four countries; own the budget.'), /^partial[\s\S]*Close: He led/);
+  assert.match(await say('Lead a team of 5 designers.'), /^strong/);
 });
 
 test('a sentence that claims the item, and its source does not, is only close', async () => {

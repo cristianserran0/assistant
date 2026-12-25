@@ -234,7 +234,7 @@ EVIDENCE
 ${entries.map((e) => `### ${e.title}\n${e.text}`).join('\n\n')}${look ? `
 
 WHERE TO LOOK FIRST
-Sentences of the EVIDENCE that share words with a line of the question. Copy one when it shows the item. One that only shares a word with it does not: then look further, or write hyphens.
+Every line of the question, and the sentences of the EVIDENCE that share its words. Each line that is a requirement or a task gets a line in your answer, with its number, also when nothing shows it: write hyphens. Leave out what is not asked of him (the company, benefits). Copy a sentence when it shows the item. One that only shares a word with it does not.
 ${look}` : ''}`;
 }
 
@@ -271,14 +271,16 @@ const counts = (text) => (text.match(/(?<![\w.,])\d{1,3}(?![\w.,]*\d)(?!\w)/g) |
     MCP) has to be there, and so does its number, or a higher one. */
 export function about(item, text, { alike = {}, common = [] } = {}) {
   const there = stems(text), all = content(item), usual = new Set(common.map(stem));
-  if (!all.length) return 'yes';
   const telling = all.filter((w) => !usual.has(stem(w)));
-  if (!(telling.length ? telling : all).some((w) => has(w, there, alike))) return 'no';
+  if (all.length && !(telling.length ? telling : all).some((w) => has(w, there, alike))) return 'no';
   const short = abbreviations(item).map((w) => w.toLowerCase());
   if (short.length && !short.some((w) => has(w, there, alike))) return 'near';
   const most = Math.max(0, ...counts(text));
   return counts(item).every((n) => n <= most) ? 'yes' : 'near';
 }
+/** What was asked, a line or a sentence each, without headings ("Requirements:"). */
+const asked = (question) => question.split(/\n+|(?<=[.;!?])\s+/).map((l) => plain(l).replace(/[.;\s]+$/, '')).filter((l) => l && !/:$/.test(l) && words(l).length <= 30);
+
 /** Where to look: for each line of what was asked, the sentences that share
     most of its words, the rarest counting most. A small model given 20,000
     characters misses what is in them; it is good at judging two sentences. */
@@ -296,14 +298,15 @@ export function hints(question, entries, { alike = {}, common = [] } = {}) {
   const worth = (w, own) => (own.has(stem(w)) ? rare(w)
     : Math.max(0, ...(alike[Object.keys(alike).find((k) => stem(k) === stem(w))] || []).filter((x) => own.has(stem(x))).map(rare)));
   const out = [];
-  for (const l of question.split(/\n+|(?<=[.;!?])\s+/)) {
-    const line = plain(l), told = content(line), some = told.filter((w) => !usual.has(stem(w))), telling = some.length ? some : told;
-    if (!telling.length || /:$/.test(line) || words(line).length > 30 || out.length >= HINTED) continue;
-    const best = all.filter((x) => about(line, `${x.e.title} ${x.text}`, { alike, common }) === 'yes')
-      .map((x) => ({ text: x.text, score: telling.reduce((n, w) => n + worth(w, x.own), 0) }))
+  for (const line of asked(question)) {
+    const thing = line.replace(/^[\p{L}’' ]{3,40}:\s+/u, '');   // "Requirements: 10+ years" is about the years
+    const told = content(thing), some = told.filter((w) => !usual.has(stem(w))), telling = some.length ? some : told.length ? told : [...new Set(words(thing).map((x) => x.w).filter((w) => /^\p{L}{5,}$/u.test(w)))];   // "10+ years of experience"
+    if (!telling.length || out.length >= HINTED) continue;
+    const best = all.map((x) => ({ ...x, fits: about(thing, `${x.e.title} ${x.text}`, { alike, common }) })).filter((x) => x.fits !== 'no')
+      .map((x) => ({ text: x.text, score: (x.fits === 'yes' ? 1 : 0.5) * telling.reduce((n, w) => n + worth(w, x.own), 0) }))
       .filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
     const top = [...new Set(best.map((x) => x.text))].slice(0, 3);
-    if (top.length) out.push(`${line}\n${top.map((t) => '  - ' + t).join('\n')}`);
+    out.push(`${line}\n${(top.length ? top : ['(no sentence shares its words)']).map((t) => '  - ' + t).join('\n')}`);
   }
   return out.join('\n');
 }
@@ -336,16 +339,24 @@ const LONGEST = 260;   // characters in a sentence of the model's
 /** Turns the model's lines into the answer. Each is looked up as it arrives,
     and the answer comes whole, at the end: it opens with the verdict, which
     needs them all. (The app reveals it word by word either way.) */
-export function evidenceWriter(s, entries, sources, { origin = '' } = {}) {
+export function evidenceWriter(s, entries, sources, { origin = '', question = '' } = {}) {
   let pending = '', lang = 'en', say = { ...EN, ...(s.say && s.say.en) };
   const alike = s.alike || {}, ours = s.names || [], items = [];   // { item, fit: yes | near | gap, weight, text }
+  // The line of the question an item is from: the model shortens "a team of 50
+  // designers" to "leading a team", and the number is what was asked.
+  const lines = asked(question).map((text) => ({ text, own: stems(text) }));
+  const from = (item) => {
+    const its = content(item).map(stem);
+    const best = lines.map((l) => ({ ...l, share: its.filter((w) => l.own.has(w)).length / (its.length || 1) })).sort((a, b) => b.share - a.share)[0];
+    return best && best.share >= 0.6 ? best.text : '';
+  };
   const known = new Set(entries.flatMap((e) => names(e.text)).map((w) => words(w)[0].w));
 
   // Where it is from: "[^CV](/#skills)" is a source, which the app draws as a
   // chip (stream.ts). For another agent, an ordinary link with its whole address.
   const source = (e) => { const to = e.at || e.path; return to && e.page ? (origin ? ` ([${e.page}](${origin}${to}))` : ` [^${e.page}](${to})`) : ''; };
   // The source's own words read as the rest does, unless someone speaks in them.
-  const spoken = /\b(?:I|me|my|mine|we|us|our|ours)\b/;
+  const spoken = /\b(?:I|[Mm]e|[Mm]y|[Mm]ine|[Ww]e|us|[Oo]urs?)\b/;
   const quoted = (hits) => (hits.some((h) => spoken.test(h.text)) ? hits.map((h) => `“${h.text}”`).join(', ') : hits.map((h) => h.text.replace(/[.\s]*$/, '')).join(', ') + '.');
 
   async function look(quote) {
@@ -384,7 +395,8 @@ export function evidenceWriter(s, entries, sources, { origin = '' } = {}) {
     const shows = hits.map((h) => `${h.entry.title} ${h.entry.page || ''} ${h.text}`).join(' ');
     const fits = english ? about(item, shows, { alike, common: s.common }) : 'yes';
     if (fits === 'no') { console.warn('assistant: evidence about something else, left out:', item, '|', quote.slice(0, 200)); return gap(); }
-    const near = fits === 'near' || (verdict && /near/i.test(verdict[1]));
+    const most = Math.max(0, ...counts(shows)), fewer = counts(from(item)).some((n) => n > most);
+    const near = fits === 'near' || fewer || (verdict && /near/i.test(verdict[1]));
     const extra = own && !NONE.test(own) && own.length <= LONGEST ? adds(own, item, shows + ' ' + hits.map((h) => h.entry.text).join(' '), { english, known, alike, ours }) : ['(none)'];
     if (extra.length && extra[0] !== '(none)') console.warn('assistant: a sentence that says more than its source, left out:', extra.join(', '), '|', own.slice(0, 200));
     // it claimed the item, and its source does not have the item's words
