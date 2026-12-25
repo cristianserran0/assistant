@@ -279,7 +279,18 @@ export function about(item, text, { alike = {}, common = [] } = {}) {
   return counts(item).every((n) => n <= most) ? 'yes' : 'near';
 }
 /** What was asked, a line or a sentence each, without headings ("Requirements:"). */
-const asked = (question) => question.split(/\n+|(?<=[.;!?])\s+/).map((l) => plain(l).replace(/[.;\s]+$/, '')).filter((l) => l && !/:$/.test(l) && words(l).length <= 30);
+function lines(question) {
+  const out = [];
+  let offer = false;   // under "Benefits:", what is offered is not asked for
+  for (const l of question.split(/\n+|(?<=[.;!?])\s+/)) {
+    const text = plain(l).replace(/[.;\s]+$/, ''), label = /^([\p{L}’'&\- ]{3,40}):/u.exec(text);
+    if (label || OFFER.test(text)) offer = OFFER.test(text);
+    if (text && !/:$/.test(text) && words(text).length <= 30) out.push({ text, offer });
+  }
+  return out;
+}
+const OFFER = /^(?:(?:our |your )?(?:benefits|perks)|(?:what )?we offer|what you[’']ll get|wir bieten|(?:unsere |deine )?(?:benefits|vorteile)|(?:qué )?ofrecemos|beneficios)\b/i;
+const asked = (question) => lines(question).filter((l) => !l.offer).map((l) => l.text);
 
 /** Where to look: for each line of what was asked, the sentences that share
     most of its words, the rarest counting most. A small model given 20,000
@@ -344,11 +355,11 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
   const alike = s.alike || {}, ours = s.names || [], items = [];   // { item, fit: yes | near | gap, weight, text }
   // The line of the question an item is from: the model shortens "a team of 50
   // designers" to "leading a team", and the number is what was asked.
-  const lines = asked(question).map((text) => ({ text, own: stems(text) }));
+  const every = lines(question).map((l) => ({ ...l, own: stems(l.text) }));
   const from = (item) => {
     const its = content(item).map(stem);
-    const best = lines.map((l) => ({ ...l, share: its.filter((w) => l.own.has(w)).length / (its.length || 1) })).sort((a, b) => b.share - a.share)[0];
-    return best && best.share >= 0.6 ? best.text : '';
+    const best = every.map((l) => ({ ...l, share: its.filter((w) => l.own.has(w)).length / (its.length || 1) })).sort((a, b) => b.share - a.share)[0];
+    return best && best.share >= 0.6 ? best : { text: '', offer: false };
   };
   const known = new Set(entries.flatMap((e) => names(e.text)).map((w) => words(w)[0].w));
 
@@ -380,6 +391,7 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const extraItem = /\(?\s*nice.to.have\s*\)?\s*$/i;
     const item = plain(first).replace(extraItem, '').replace(/[[\]():]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!item || /^<.*>$/.test(first)) return;
+    if (from(item).offer) return;
     const weight = extraItem.test(plain(first)) ? 0.5 : 1;
     // From the end: its verdict, its sentence, and what is left is the copy
     // (which may be a row of a table, with bars of its own).
@@ -395,7 +407,7 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const shows = hits.map((h) => `${h.entry.title} ${h.entry.page || ''} ${h.text}`).join(' ');
     const fits = english ? about(item, shows, { alike, common: s.common }) : 'yes';
     if (fits === 'no') { console.warn('assistant: evidence about something else, left out:', item, '|', quote.slice(0, 200)); return gap(); }
-    const most = Math.max(0, ...counts(shows)), fewer = counts(from(item)).some((n) => n > most);
+    const most = Math.max(0, ...counts(shows)), fewer = counts(from(item).text).some((n) => n > most);
     const near = fits === 'near' || fewer || (verdict && /near/i.test(verdict[1]));
     const extra = own && !NONE.test(own) && own.length <= LONGEST ? adds(own, item, shows + ' ' + hits.map((h) => h.entry.text).join(' '), { english, known, alike, ours }) : ['(none)'];
     if (extra.length && extra[0] !== '(none)') console.warn('assistant: a sentence that says more than its source, left out:', extra.join(', '), '|', own.slice(0, 200));

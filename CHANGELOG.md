@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- What a job ad offers ("Benefits: a company car") is not a requirement.
+
 ## 0.3.3
 
 - Every line of the question is listed for the model, those nothing answers too, so a requirement

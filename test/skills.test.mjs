@@ -116,6 +116,15 @@ test('a number the question asks for holds, also when the item leaves it out', a
   assert.match(await say('Lead a team of 5 designers.'), /^strong/);
 });
 
+test('what the visitor offers is not asked for', async () => {
+  const question = 'Requirements:\n- Kyoto\nBenefits:\n- A company car\nTasks: steeping';
+  assert.doesNotMatch(hints(question, entries), /car/);
+  assert.match(hints(question, entries), /steeping/);
+  const w = evidenceWriter(tea, entries, [source], { question });
+  await w.write('en\nCompany car benefit | - | - | near\nKyoto | We grow it ourselves, in Kyoto | It is from Kyoto. | yes\n');
+  assert.match(await w.end(), /^strong: 1 \+ 0 of 1/);
+});
+
 test('a sentence that claims the item, and its source does not, is only close', async () => {
   const w = evidenceWriter(tea, entries, [source]);
   await w.write('en\nOrganic steeping | steep it at 80 degrees | They do organic steeping. | yes\n');
