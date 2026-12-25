@@ -836,15 +836,6 @@
 @layer components {
   /* the list of chats: the open one marked as any chosen item; New chat last, under a line,
      and not there at all while the open chat is new itself */
-  .assistant-chats ul {
-    max-height: var(--chat-list-max);
-    overflow-y: auto;
-    /* it scrolls, so it clips: room for a chat's focus ring inside its
-       edges, taken back outside them so nothing else moves */
-    margin: calc(-1 * var(--focus-room));
-    padding: var(--focus-room);
-    list-style-type: none;
-  }
   .assistant-chats ul:not(:empty):has(~ [data-chat-new]:not([hidden])) {
     margin-bottom: var(--space-1);
     padding-bottom: var(--space-1);

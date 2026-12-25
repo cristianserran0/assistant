@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.21
+
+- The list of chats scrolls past eight, as every list in a dropdown does since csds 0.7.0, which
+  it now needs. It opens with the open chat in view.
+
 ## 0.3.20
 
 - The menu of chats no longer scrolls when everything in it fits. A line for screen readers reached below it.
