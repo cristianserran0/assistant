@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.9
+
+- The view does not wave away what was asked for, or open with "However".
+- Each sentence says what makes it concrete: the company, the size, or the result.
+
 ## 0.3.8
 
 - An answer made of evidence is judged by what a sentence means, not only by the words it shares.

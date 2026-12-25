@@ -288,7 +288,7 @@ test('one thing shown twice counts once, each sentence with its own source', asy
 test('the view holds judgement, and nothing that would have to be checked', async () => {
   const items = [{ item: 'Leading a kitchen', fit: 'yes' }, { item: 'Owning a budget', fit: 'gap' }], known = new Set(['rome', 'noma']);
   const say = (text) => view(text, items, { known, ours: ['Tom'], question: 'Knows HACCP' });
-  const good = 'Running a kitchen is the heart of this job, and Tom has done it. Nothing shows he has held a budget, which matters less here.';
+  const good = 'Running a kitchen is the heart of this job, and Tom has done it. Nothing shows he has held a budget, which this job needs.';
   assert.equal(say(good), good);
   assert.equal(say('He ran the kitchen at Noma with care.'), '');
   assert.equal(say('Noma shows how well he leads a kitchen.'), '', 'also as the first word');
@@ -297,7 +297,8 @@ test('the view holds judgement, and nothing that would have to be checked', asyn
   assert.equal(say('He has looked after the budget for years.'), '', 'a gap is not praised');
   assert.equal(say('Leading a kitchen is what he does best here.'), '', 'praise does not stand alone when something is missing');
   assert.equal(view('Leading a kitchen is what he does best here.', items.slice(0, 1)), 'Leading a kitchen is what he does best here.');
-  assert.equal(say('He has led kitchens at scale. A budget is missing.'), 'A budget is missing.');
+  assert.equal(say('He has led kitchens at scale. However, a budget is missing.'), 'A budget is missing.');
+  assert.equal(say('A budget is missing, but it is not a crucial requirement.'), '', 'what was asked for is not waved away');
   const asked = 'Running a kitchen in Rome matters most, and there is no sign of 40 cooks.';
   assert.equal(view(asked, items, { known, question: 'Lead 40 cooks in Rome' }), asked, 'what is missing may be named as it was asked');
   const w = evidenceWriter(tea, entries, [source]);
