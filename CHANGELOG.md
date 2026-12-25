@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- The menu of chats has a search from as many chats as the design system says (csds 0.8.0,
+  16): by a chat's name, or by what was said in it, with the line where it was said.
+- `samples` (Controls) shows a list of chats that are not the visitor's, never stored, to see
+  a full one.
+- Escape with a menu open closes the menu only. It closed the whole assistant too.
+
 ## 0.3.21
 
 - The list of chats scrolls past eight, as every list in a dropdown does since csds 0.7.0, which

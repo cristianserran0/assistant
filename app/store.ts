@@ -76,10 +76,12 @@ export function useAssistant(): State {
 export const getState = () => state;
 
 function save() {
-  store(session, 'agent-chats', JSON.stringify(state.chats));
-  const kept = state.chats.filter((c) => c.kept);
+  const own = state.chats.filter((c) => !c.specimen);
+  store(session, 'agent-chats', JSON.stringify(own));
+  const kept = own.filter((c) => c.kept);
   store(local, 'agent-kept', kept.length ? JSON.stringify(kept) : null);
-  store(session, 'agent-current', state.chat.specimen ? null : state.chat.id);
+  // (a sample's id is kept, so the next page opens in it: showSamples)
+  store(session, 'agent-current', state.chat.specimen && !state.chats.some((c) => c.id === state.chat.id) ? null : state.chat.id);
 }
 
 /** Replace a chat (by id) with a changed copy. A chat joins the list with
@@ -305,6 +307,69 @@ export function titleOf(c: Chat) {
   const q = c.messages.find((m) => m.from === 'user');
   if (q && q.text && q.text[0]) return q.text[0].replace(/\s+/g, ' ').trim();
   return q && q.image ? 'Screenshot' : 'New chat';
+}
+
+// ---- finding a chat ----
+/** Lower case, no accents, straight apostrophes, one character for each, so a
+    place in the result is the same place in the text. */
+function plain(text: string) {
+  return text.replace(/[^\x20-\x7e]|[A-Z]/g, (c) => (c === '’' || c === '‘' ? "'" : c === '“' || c === '”' ? '"' : (c.normalize('NFD')[0] || c).toLowerCase()[0] || c));
+}
+/** What a message says, without its markdown, a table's header, or where its links go. */
+function words(m: Message) {
+  const text = m.md !== undefined ? m.md.replace(/\[\^?([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[ \t]*\|.*\|[ \t]*\n[ \t]*\|[ \t:|-]+\|[ \t]*$/gm, '').replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_all, row) => row.split('|').map((c: string) => c.trim()).join(', ') + '.')
+    .replace(/^\s*(?:[*•-]|#+|>)\s+/gm, '').replace(/[*`]+/g, '') : (m.text || []).join(' ');
+  return text.replace(/\s+/g, ' ').trim();
+}
+/** A piece of text, and whether it is what was looked for. */
+export type Piece = [text: string, hit: boolean];
+function pieces(text: string, looked: string[]): Piece[] {
+  const low = plain(text), hit = new Array<boolean>(text.length).fill(false);
+  for (const w of looked) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) hit.fill(true, i, i + w.length);
+  const out: Piece[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = out[out.length - 1];
+    if (last && last[1] === hit[i]) last[0] += text[i]; else out.push([text[i], hit[i]]);
+  }
+  return out;
+}
+/** `line`: where the words were said, when the title doesn't have them all. */
+export interface Found { chat: Chat; title: Piece[]; line: Piece[] | null }
+/** The chats that have every word of the search, in their title or in what was
+    said: those with it in the title first, otherwise in the visitor's order. */
+export function findChats(chats: Chat[], search: string): Found[] {
+  const looked = plain(search).split(/\s+/).filter(Boolean);
+  if (!looked.length) return chats.map((chat) => ({ chat, title: [[titleOf(chat), false]], line: null }));
+  const inTitle: Found[] = [], inside: Found[] = [];
+  for (const chat of chats) {
+    const name = titleOf(chat), low = plain(name), missing = looked.filter((w) => !low.includes(w));
+    const title = pieces(name, looked);
+    if (!missing.length) { inTitle.push({ chat, title, line: null }); continue; }
+    const said = chat.messages.map(words), all = said.map(plain);
+    if (!missing.every((w) => all.some((t) => t.includes(w)))) continue;
+    // the message with the most of them, from a little before the first
+    const score = all.map((t) => missing.filter((w) => t.includes(w)).length), best = score.indexOf(Math.max(...score));
+    const at = Math.min(...missing.map((w) => all[best].indexOf(w)).filter((i) => i >= 0));
+    const from = at < 16 ? 0 : said[best].indexOf(' ', at - 16) + 1 || at;
+    const start = from > at ? at : from;
+    inside.push({ chat, title, line: pieces((start ? '…' : '') + said[best].slice(start, start + 120), looked) });
+  }
+  return [...inTitle, ...inside];
+}
+
+// ---- samples ----
+export interface Sample { id: string; name?: string; messages: Message[] }
+/** Chats to look at, after the visitor's own, up to the most a list holds:
+    never stored. Null takes them away. */
+export function showSamples(list: Sample[] | null) {
+  const own = state.chats.filter((c) => !c.specimen);
+  const chats = [...own, ...(list || []).map((c) => ({ ...c, kept: false, updated: 0, specimen: true }))].slice(0, MAX_CHATS);
+  const open = chats.find((c) => c.id === state.chat.id);
+  const gone = !open && state.chats.some((c) => c.id === state.chat.id);
+  if (gone) stop();
+  set({ chats, chat: open && !state.chat.messages.length ? open : gone ? chats[0] || blankChat() : state.chat });
+  save();
 }
 
 // ---- rating an answer ----

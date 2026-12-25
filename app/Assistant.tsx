@@ -15,8 +15,8 @@ import { host, safe, type Controls } from './host';
 import { fadeNewest, renderInline, renderMarkdown } from './stream';
 import { blankState, cardsFor, plainOf, type Message } from './data';
 import {
-  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, moveChat, newChat, openChat, rate, read, removePick, renameChat, sendFeedback,
-  session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type State, type Turn,
+  LIMIT, NAME_LIMIT, PICKS, SHOW_FROM, addPick, ask, attach, clearChat, findChats, moveChat, newChat, openChat, rate, read, removePick, renameChat, sendFeedback,
+  session, stop, store, titleOf, toggleKeep, useAssistant, type Chat, type Doing, type Piece, type State, type Turn,
 } from './store';
 
 /* What the page can ask of the app (host.ts, Controls), filled in by the
@@ -113,9 +113,37 @@ function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void 
 /* The chats: the assistant's nav. One list, drawn in the menu under the
    header's title, or in a rail where the host has one (host.rail): never
    both, since its order is changed by dragging and from the keyboard.
-   `picked`: a chat was chosen (the menu closes). */
-function ChatList({ state, focusInput, picked }: { state: State; focusInput: () => void; picked: () => void }) {
+   `picked`: a chat was chosen (the menu closes). `search`: a field over the
+   list, by a chat's name or what was said in it (csds, dropdown.css). */
+const Marked = ({ of }: { of: Piece[] }) => <>{of.map(([text, hit], i) => (hit ? <mark key={i}>{text}</mark> : text))}</>;
+function ChatList({ state, focusInput, picked, search }: { state: State; focusInput: () => void; picked: () => void; search: boolean }) {
   const { chats, chat } = state;
+  // ---- the search ----
+  const field = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const looking = search && !!query.trim();
+  const found = findChats(chats, looking ? query : '');
+  // the menu opens with the whole list, whatever was typed the last time
+  useEffect(() => {
+    const menu = field.current?.closest<HTMLElement>('[popover]');
+    const fresh = (e: Event) => { if ((e as ToggleEvent).newState === 'open') flushSync(() => { setQuery(''); setStatus(''); }); };
+    menu?.addEventListener('beforetoggle', fresh);
+    return () => menu?.removeEventListener('beforetoggle', fresh);
+  }, [search]);
+  const look = (text: string) => {
+    setQuery(text);
+    const n = text.trim() ? findChats(chats, text).length : -1;
+    setStatus(n < 0 ? '' : n ? `${n} of ${chats.length} chats` : 'No chats found');
+  };
+  const choose = (c: Chat) => { picked(); if (c.id !== chat.id) openChat(c); };
+  const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const row = list.current!.querySelector<HTMLElement>(looking ? '.menu-item' : '.menu-item[aria-current]') || list.current!.querySelector<HTMLElement>('.menu-item');
+    if (e.key === 'ArrowDown' && row) { e.preventDefault(); row.focus(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (looking && found[0]) choose(found[0].chat); }
+    // Escape empties the search first, and closes the menu when it is empty
+    else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); look(''); }
+  };
   // ---- arranging the chats ----
   // Dragged with a mouse, or on touch after a moment's hold (a quick swipe
   // still scrolls the list); with the keyboard, Alt and the arrow keys move
@@ -123,7 +151,8 @@ function ChatList({ state, focusInput, picked }: { state: State; focusInput: () 
   // chat is not in the list: it stays last, under its line.
   const list = useRef<HTMLUListElement>(null), fresh = useRef<HTMLButtonElement>(null), dragged = useRef(false);
   const [status, setStatus] = useState('');
-  const count = useRef(chats.length); count.current = chats.length;
+  // (a list that is searched shows some of the chats: their order can't be changed then)
+  const count = useRef(chats.length); count.current = looking ? 0 : chats.length;
   useEffect(() => {
     const L = list.current!;
     const ms = (name: string) => { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return (parseFloat(v) || 0) * (/ms$/.test(v) ? 1 : 1000); };
@@ -151,11 +180,12 @@ function ChatList({ state, focusInput, picked }: { state: State; focusInput: () 
       e.preventDefault();
       const all = items(), at = all.indexOf(li), to = at + (e.key === 'ArrowUp' ? -1 : 1);
       if (e.altKey) {
-        if (moveItem(li, to)) {
+        if (count.current && moveItem(li, to)) {
           (li.firstChild as HTMLElement).focus();
           setStatus(li.textContent + ': ' + (to + 1) + ' of ' + all.length);
         }
       } else if (all[to]) (all[to].firstChild as HTMLElement).focus();
+      else if (to < 0) field.current?.focus();
       else if (to >= all.length && fresh.current && !fresh.current.hidden) fresh.current.focus();
     };
     let drag: { li: HTMLElement; id: number; y: number; touch: boolean; live: boolean; hold: number } | null = null;
@@ -221,16 +251,24 @@ function ChatList({ state, focusInput, picked }: { state: State; focusInput: () 
   }, []);
   return (
     <>
-      <p className="menu-label">Chats</p>
-      <ul className="menu" data-chat-list ref={list}>
-        {chats.map((c) => (
+      {search ? (
+        <div className="menu-search">
+          <Icon name="search" />
+          <input className="field" data-type="ghost" type="search" placeholder="Search chats" aria-label="Search chats" autoComplete="off" spellCheck={false} enterKeyHint="go"
+            ref={field} value={query} onChange={(e) => look(e.target.value)} onKeyDown={searchKey} />
+          <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" aria-label="Clear search" onClick={() => { look(''); field.current!.focus(); }}><Icon name="close" /></button>
+        </div>
+      ) : <p className="menu-label">Chats</p>}
+      <ul className="menu" data-chat-list ref={list} aria-label="Chats">
+        {!found.length && looking && <li className="menu-empty">No chats found</li>}
+        {found.map(({ chat: c, title, line }, i) => (
           <li key={c.id}>
-            <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} aria-describedby={chats.length > 1 ? 'assistant-chats-how' : undefined}
+            <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} data-active={looking && !i ? '' : undefined} aria-describedby={count.current > 1 ? 'assistant-chats-how' : undefined}
               onClick={(e) => {
                 if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
-                picked(); if (c.id !== chat.id) openChat(c);
+                choose(c);
               }}>
-              <Icon name="chat" twin /><span>{titleOf(c)}</span>{c.id === chat.id && <Icon name="check" data-mark />}
+              <Icon name="chat" twin /><span><Marked of={title} />{line && <small><Marked of={line} /></small>}</span>{c.id === chat.id && <Icon name="check" data-mark />}
             </button>
           </li>
         ))}
@@ -285,7 +323,12 @@ function Header({ state, inert, focusInput }: { state: State; inert: boolean; fo
   const hide = (menu: HTMLElement | null) => { if (menu && menu.matches(':popover-open')) menu.hidePopover(); };
 
   const rail = useRail();
-  const list = <ChatList state={state} focusInput={focusInput} picked={() => hide(chatsMenu.current)} />;
+  // The menu's search: on from as many chats as the design system says. Not in
+  // a rail, which is always there and has the height for a long list.
+  const from = useRef(0);
+  if (!from.current && typeof window !== 'undefined') from.current = +getComputedStyle(document.documentElement).getPropertyValue('--menu-search-min') || Infinity;
+  const search = !rail && chats.length >= (from.current || Infinity);
+  const list = <ChatList state={state} focusInput={focusInput} picked={() => hide(chatsMenu.current)} search={search} />;
   return (
     <header className="assistant-header" inert={inert}>
       {/* No chats yet: no title at all. Then the open chat's, "New chat" while it is empty. */}

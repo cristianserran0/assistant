@@ -9,6 +9,7 @@
    rail the chats are in the header's menu. */
 import type { Pick } from './store';
 import type { Specimen } from './config';
+import type { Sample } from './store';
 
 /** A set of keys: as shown in a tooltip ("Esc"), and for aria-keyshortcuts ("Escape"). */
 export interface Keys { show: string; aria: string }
@@ -59,12 +60,15 @@ export interface Controls {
   quote: (text: string) => void;
   /** Null while there is room for another quote, or else why not, in words. */
   full: () => string | null;
-  /** Escape was pressed: closes the assistant's own dialog. False if none is open. */
+  /** Escape was pressed: closes the assistant's own menu or dialog. False if none is open. */
   escape: () => boolean;
   /** It was out of sight and now shows, or has another size. */
   shown: () => void;
   /** Play a written answer as the AI's, in a chat that is not kept. */
   play: (specimen: Specimen) => void;
+  /** Show chats that are not the visitor's after theirs, to see a full list
+      (20 at most). They are never stored. Null takes them away. */
+  samples: (chats: Sample[] | null) => void;
 }
 
 let current: Host = {};

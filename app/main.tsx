@@ -13,7 +13,7 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Assistant, inside } from './Assistant';
-import { ask, newChat, playSpecimen } from './store';
+import { ask, newChat, playSpecimen, showSamples } from './store';
 import { configure, type Config } from './config';
 import { setHost, type Controls, type Host } from './host';
 
@@ -50,9 +50,12 @@ export function mount(element: HTMLElement, site?: Partial<Config>, page?: Host)
     ask, newChat,
     quote: (text) => inside.quote(text),
     full: () => inside.full(),
-    escape: () => inside.escape(),
+    // (an open menu is the innermost layer: the browser closes it on the same key)
+    escape: () => !!element.querySelector(':popover-open') || inside.escape(),
     shown: () => inside.shown(),
     play: playSpecimen,
+    samples: showSamples,
   };
 }
 export type { Config, Controls, Host };
+export type { Sample } from './store';

@@ -847,6 +847,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* found by what was said in it: the line is under the title, each cut short on its own */
+  .assistant-chats ul span:has(small) { display: block; }
+  .assistant-chats ul small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   /* Arranging: the chat being dragged is lifted (the active shadow, and in
      dark mode a level lighter); the others glide aside (Assistant.tsx). */
   .assistant-chats li { border-radius: var(--radius-md); }

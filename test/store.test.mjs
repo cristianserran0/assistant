@@ -49,3 +49,46 @@ test('a new visit opens in the kept chat, or empty without one', () => {
   v.localStorage.setItem('agent-kept', JSON.stringify([chat('kept', true)]));
   assert.equal(load(visit(v.localStorage)).getState().chat.id, 'kept');
 });
+
+const said = (id, q, a, name) => ({ id, name, kept: false, updated: 1, messages: [{ from: 'user', text: [q] }, { from: 'assistant', md: a }] });
+const show = (list) => (list || []).map(([t, hit]) => (hit ? `[${t}]` : t)).join('');
+test('a search finds a chat by its name, then by what was said, and shows where', () => {
+  const { findChats } = load(visit());
+  const chats = [
+    said('a', 'What was his role?', 'He led **design** at [Openbank](/work/openbank-design-system/), a bank in Madrid, for three years, with a team of six and one Einbürgerung.'),
+    said('b', 'What’s his design experience?', 'Seventeen years.'),
+    said('c', 'Something else', 'Nothing.', 'Résumé'),
+  ];
+  const ids = (q) => findChats(chats, q).map((f) => f.chat.id);
+  assert.deepEqual(ids(''), ['a', 'b', 'c']); assert.deepEqual(ids('   '), ['a', 'b', 'c']);
+  assert.deepEqual(ids('design'), ['b', 'a']);            // the name first
+  assert.deepEqual(ids('DESIGN role'), ['a']);            // every word, wherever it is
+  assert.deepEqual(ids("what's"), ['b']);                 // a straight apostrophe finds a curly one
+  assert.deepEqual(ids('resume'), ['c']); assert.deepEqual(ids('einburgerung'), ['a']);
+  assert.deepEqual(ids('openbank-design'), []);           // not in a link's address
+  assert.deepEqual(ids('nobody'), []); assert.deepEqual(ids('.*('), []);
+  assert.equal(show(findChats(chats, 'what')[1].title), '[What]’s his design experience?');
+  assert.equal(findChats(chats, 'role')[0].line, null);
+  const { line } = findChats(chats, 'madrid')[0];
+  assert.match(show(line), /^….*\[Madrid\], for three years/);
+  assert.ok(line.map(([t]) => t).join('').length <= 121);
+  const table = [said('t', 'Q', 'Two:\n\n| System | For | Years |\n|---|---|---|\n| Kinetic | Kaia | 2021 |\n| **Site** | Him | 2026 |')];
+  assert.equal(show(findChats(table, 'kinetic')[0].line), 'Two: [Kinetic], Kaia, 2021. Site, Him, 2026.');
+});
+
+test('samples fill the list after the visitor\'s own chats, and are never stored', () => {
+  const v = visit();
+  v.sessionStorage.setItem('agent-chats', JSON.stringify([chat('one'), chat('two')]));
+  const samples = Array.from({ length: 20 }, (_, i) => ({ id: 's' + i, name: 'S' + i, messages: chat('x').messages }));
+  const stored = () => JSON.parse(v.sessionStorage.getItem('agent-chats')).map((c) => c.id);
+  const page = load(v);
+  page.showSamples(samples);
+  assert.equal(page.getState().chats.length, 20); assert.equal(page.getState().chat.id, 'one'); assert.deepEqual(stored(), ['one', 'two']);
+  page.openChat(page.getState().chats[7]); page.toggleKeep();
+  assert.equal(v.localStorage.getItem('agent-kept'), null); assert.deepEqual(stored(), ['one', 'two']);
+  // the next page opens in the same sample, once they are there again
+  const next = load(v); next.showSamples(samples);
+  assert.equal(next.getState().chat.id, 's5'); assert.equal(next.getState().chat.messages.length, 1);
+  next.showSamples(null);
+  assert.deepEqual(next.getState().chats.map((c) => c.id), ['one', 'two']); assert.equal(next.getState().chat.id, 'one');
+});
