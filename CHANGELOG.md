@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.12
+
+- What an answer made of evidence did not find is something to check in a conversation, in the view and in the
+  answers after it: a site not saying it is not the same as the experience lacking.
+- "Our offer" is what a company gives, not what it asks for; more headings that open what it does ask for.
+- Evidence is looked for by what a line opens with first: "prototype new ideas for customers" is about prototypes.
+- A short question ("a lead position?") is answered for what its name asks for, instead of asking for more.
+
 ## 0.3.11
 
 - What an item names only as a plus does not count against the rest of it: "Fluent English, German is a plus".

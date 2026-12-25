@@ -273,7 +273,8 @@ ${skill.instructions}` : told);
       const whole = question.length < 300 ? users.slice(-2).map((m) => m.content).join('\n\n') : question;
       const { system: told, read, writer } = await evidence(skill, whole);
       if (env.MOCK_AI === '1') return sse(kept(rewritten(textStream(mock.skill ? mock.skill(question) : ''), writer), 'answered'), read);
-      return answer(env, kept, told, [{ role: 'user', content: whole }], read, (stream) => rewritten(stream, writer), EVIDENCE_TOKENS);
+      // (a short one, "a lead position?", is all there is: small models ask for more)
+      return answer(env, kept, told, [{ role: 'user', content: `${whole}\n\n[That is all there is. Write the lines now, for what it asks or what its name asks for.]` }], read, (stream) => rewritten(stream, writer), EVIDENCE_TOKENS);
     }
 
     // The question, with the one before it: a follow-up ("did he do that

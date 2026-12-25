@@ -298,6 +298,7 @@ test('the view holds judgement, and nothing that would have to be checked', asyn
   assert.equal(say('Leading a kitchen is what he does best here.'), '', 'praise does not stand alone when something is missing');
   assert.equal(view('Leading a kitchen is what he does best here.', items.slice(0, 1)), 'Leading a kitchen is what he does best here.');
   assert.equal(say('He has led kitchens at scale. However, a budget is missing.'), 'A budget is missing.');
+  assert.equal(say('Worth checking with him is how he would hold a budget.'), 'Worth checking with him is how he would hold a budget.');
   assert.equal(say('A budget is missing, but it is not a crucial requirement.'), '', 'what was asked for is not waved away');
   const asked = 'Running a kitchen in Rome matters most, and there is no sign of 40 cooks.';
   assert.equal(view(asked, items, { known, question: 'Lead 40 cooks in Rome' }), asked, 'what is missing may be named as it was asked');
@@ -315,6 +316,7 @@ test('what a company says of itself is not asked for, and what comes after it is
   assert.match(look, /^Kyoto\n/m);
   assert.match(look, /looking for steeping/);
   assert.match(hints('Benefits\nA company car in Kyoto\nRequirements\nSteeping', entries), /^Steeping/);
+  assert.doesNotMatch(hints('Requirements\nSteeping\nOur offer\nA company car in Kyoto', entries), /company car/);
 });
 
 test('a tool or a language an item names has to be in its source', async () => {
