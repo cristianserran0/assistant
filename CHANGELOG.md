@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.16
+
+- A skill can say what comes close at most (`partly`), whatever the model made of it.
+
 ## 0.3.15
 
 - A skill can say what is known not to be there (`lacks`): a known gap counts nothing and is named as one. Only what

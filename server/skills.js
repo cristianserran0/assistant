@@ -23,6 +23,8 @@
        lacks,     (thing asked for, its line in the question) -> true when it is known
                   not to be there: a known gap, which counts nothing, whatever the
                   model found. What is only not found is a question, and counts half
+       partly,    (thing asked for, its line in the question) -> true when it comes
+                  close at most, whatever the model made of it
        tidy,      a sentence of the model's -> as it may be said here ("at" a client: "with")
        again,     question -> true when it asks for the verdict once more ("so is it
                   a good one?"). After an answer made of evidence, it gets that
@@ -601,7 +603,11 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     async end() {
       await line(pending);
       if (!items.length) { console.warn('assistant: nothing to check in what the model wrote:', came.slice(0, 300)); return say.nothing; }
-      if (s.lacks) for (const i of items) if (s.lacks(i.item, from(i.item).text)) i.fit = 'lack';
+      for (const i of items) {
+        const line = from(i.item).text;
+        if (s.lacks && s.lacks(i.item, line)) i.fit = 'lack';
+        else if (i.fit === 'yes' && s.partly && s.partly(i.item, line)) { i.fit = 'near'; for (const p of i.shown) p.fit = 'near'; }
+      }
       const of = (fit) => items.filter((i) => i.fit === fit), gaps = of('gap').map((i) => i.item), lacks = of('lack').map((i) => i.item);
       return [
         say.verdict ? say.verdict({ level: level(items), met: of('yes').length, near: of('near').length, total: items.length }) : '',

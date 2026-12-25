@@ -341,3 +341,10 @@ test('a known gap is named as one, whatever the model found', async () => {
   await w.write('en\nLed a team | He led a team of 8 people | He led a team of 8 people. | yes\nFluent French | He speaks English | He speaks English. | near\nBaking | - | - | no\n');
   assert.equal(await w.end(), 'partial: 1 + 0 of 3.\n\n- **Led a team**: He led a team of 8 people. [^CV](/)\n\nKnown gaps: Fluent French.\n\nNot found: Baking. Come by.');
 });
+
+test('what comes close at most is never met', async () => {
+  const cv = [{ path: '/', page: 'CV', title: 'CV', text: 'He writes React with a tool. He led a team of 8 people.' }];
+  const w = evidenceWriter({ ...tea, partly: (item) => /react/i.test(item) }, cv, []);
+  await w.write('en\nReact | He writes React with a tool | He writes React with a tool. | yes\nLed a team | He led a team of 8 people | He led a team of 8 people. | yes\n');
+  assert.equal(await w.end(), 'good: 1 + 1 of 2.\n\n- **React**: Close: He writes React with a tool. [^CV](/)\n- **Led a team**: He led a team of 8 people. [^CV](/)\n\nCome by.');
+});
