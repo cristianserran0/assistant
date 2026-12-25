@@ -1,6 +1,6 @@
 {
   "name": "assistant",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "An AI assistant for a website: the chat, as a React app that knows nothing of the site it is on, and its server side for a Cloudflare Worker.",
   "license": "MIT",
   "type": "module",
@@ -30,7 +30,7 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "csds": "git+https://github.com/cristianserran0/design-system#v0.10.0",
+    "csds": "git+https://github.com/cristianserran0/design-system#v0.10.1",
     "esbuild": "^0.25.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

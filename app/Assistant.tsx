@@ -114,7 +114,7 @@ function NameField({ chat, done }: { chat: Chat; done: (focus: boolean) => void 
    header's title, or in a rail where the host has one (host.rail): never
    both, since its order is changed by dragging and from the keyboard.
    `picked`: a chat was chosen (the menu closes). `search`: a field over the
-   list, by a chat's name or what was said in it (csds, dropdown.css). `rail`:
+   list, by a chat's name (csds, dropdown.css). `rail`:
    it is drawn beside other lists, so it has a label; alone in a menu it has none. */
 const Marked = ({ of }: { of: Piece[] }) => <>{of.map(([text, hit], i) => (hit ? <mark key={i}>{text}</mark> : text))}</>;
 function ChatList({ state, focusInput, picked, rail, search }: { state: State; focusInput: () => void; picked: () => void; rail: boolean; search: boolean }) {
@@ -298,14 +298,14 @@ function ChatList({ state, focusInput, picked, rail, search }: { state: State; f
       ) : rail && <p className="menu-label">Chats</p>}
       <ul className="menu" data-chat-list ref={list} aria-label="Chats">
         {!found.length && looking && <li className="menu-empty">No chats found</li>}
-        {found.map(({ chat: c, title, line }, i) => (
+        {found.map(({ chat: c, title }, i) => (
           <li key={c.id}>
             <button type="button" className="menu-item" aria-current={c.id === chat.id ? 'true' : undefined} data-active={looking && !i ? '' : undefined} aria-describedby={count.current > 1 ? 'assistant-chats-how' : undefined}
               onClick={(e) => {
                 if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
                 choose(c);
               }}>
-              <Icon name="chat" twin /><span><Marked of={title} />{line && <small><Marked of={line} /></small>}</span>{c.id === chat.id && <Icon name="check" data-mark />}
+              <Icon name="chat" twin /><span><Marked of={title} /></span>{c.id === chat.id && <Icon name="check" data-mark />}
             </button>
           </li>
         ))}

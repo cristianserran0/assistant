@@ -51,29 +51,22 @@ test('a new visit opens in the kept chat, or empty without one', () => {
 });
 
 const said = (id, q, a, name) => ({ id, name, kept: false, updated: 1, messages: [{ from: 'user', text: [q] }, { from: 'assistant', md: a }] });
-const show = (list) => (list || []).map(([t, hit]) => (hit ? `[${t}]` : t)).join('');
-test('a search finds a chat by its name, then by what was said, and shows where', () => {
+const show = (list) => list.map(([t, hit]) => (hit ? `[${t}]` : t)).join('');
+test('a search finds a chat by its title, not by what was said in it', () => {
   const { findChats } = load(visit());
   const chats = [
-    said('a', 'What was his role?', 'He led **design** at [Openbank](/work/openbank-design-system/), a bank in Madrid, for three years, with a team of six and one Einbürgerung.'),
+    said('a', 'What was his role?', 'He led **design** at Openbank.'),
     said('b', 'What’s his design experience?', 'Seventeen years.'),
     said('c', 'Something else', 'Nothing.', 'Résumé'),
   ];
   const ids = (q) => findChats(chats, q).map((f) => f.chat.id);
   assert.deepEqual(ids(''), ['a', 'b', 'c']); assert.deepEqual(ids('   '), ['a', 'b', 'c']);
-  assert.deepEqual(ids('design'), ['b', 'a']);            // the name first
-  assert.deepEqual(ids('DESIGN role'), ['a']);            // every word, wherever it is
+  assert.deepEqual(ids('design'), ['b']); assert.deepEqual(ids('openbank'), []);
+  assert.deepEqual(ids('HIS what'), ['a', 'b']);          // every word, in any order
   assert.deepEqual(ids("what's"), ['b']);                 // a straight apostrophe finds a curly one
-  assert.deepEqual(ids('resume'), ['c']); assert.deepEqual(ids('einburgerung'), ['a']);
-  assert.deepEqual(ids('openbank-design'), []);           // not in a link's address
-  assert.deepEqual(ids('nobody'), []); assert.deepEqual(ids('.*('), []);
+  assert.deepEqual(ids('resume'), ['c']); assert.deepEqual(ids('something'), []);   // renamed: its name counts
+  assert.deepEqual(ids('.*('), []);
   assert.equal(show(findChats(chats, 'what')[1].title), '[What]’s his design experience?');
-  assert.equal(findChats(chats, 'role')[0].line, null);
-  const { line } = findChats(chats, 'madrid')[0];
-  assert.match(show(line), /^….*\[Madrid\], for three years/);
-  assert.ok(line.map(([t]) => t).join('').length <= 121);
-  const table = [said('t', 'Q', 'Two:\n\n| System | For | Years |\n|---|---|---|\n| Kinetic | Kaia | 2021 |\n| **Site** | Him | 2026 |')];
-  assert.equal(show(findChats(table, 'kinetic')[0].line), 'Two: [Kinetic], Kaia, 2021. Site, Him, 2026.');
 });
 
 test('samples fill the list after the visitor\'s own chats, and are never stored', () => {

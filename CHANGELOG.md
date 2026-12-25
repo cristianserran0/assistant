@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- The search in the menu of chats looks only at their titles, not at what was said in them.
+
 ## 0.5.0
 
 - With 20 chats, New chat can't be pressed and says why (csds 0.10.0). Before, the 21st chat

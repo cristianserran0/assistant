@@ -316,13 +316,6 @@ export function titleOf(c: Chat) {
 function plain(text: string) {
   return text.replace(/[^\x20-\x7e]|[A-Z]/g, (c) => (c === '’' || c === '‘' ? "'" : c === '“' || c === '”' ? '"' : (c.normalize('NFD')[0] || c).toLowerCase()[0] || c));
 }
-/** What a message says, without its markdown, a table's header, or where its links go. */
-function words(m: Message) {
-  const text = m.md !== undefined ? m.md.replace(/\[\^?([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^[ \t]*\|.*\|[ \t]*\n[ \t]*\|[ \t:|-]+\|[ \t]*$/gm, '').replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_all, row) => row.split('|').map((c: string) => c.trim()).join(', ') + '.')
-    .replace(/^\s*(?:[*•-]|#+|>)\s+/gm, '').replace(/[*`]+/g, '') : (m.text || []).join(' ');
-  return text.replace(/\s+/g, ' ').trim();
-}
 /** A piece of text, and whether it is what was looked for. */
 export type Piece = [text: string, hit: boolean];
 function pieces(text: string, looked: string[]): Piece[] {
@@ -335,28 +328,13 @@ function pieces(text: string, looked: string[]): Piece[] {
   }
   return out;
 }
-/** `line`: where the words were said, when the title doesn't have them all. */
-export interface Found { chat: Chat; title: Piece[]; line: Piece[] | null }
-/** The chats that have every word of the search, in their title or in what was
-    said: those with it in the title first, otherwise in the visitor's order. */
+export interface Found { chat: Chat; title: Piece[] }
+/** The chats that have every word of the search in their title, in the
+    visitor's order. Only the title: it is what the list shows. */
 export function findChats(chats: Chat[], search: string): Found[] {
   const looked = plain(search).split(/\s+/).filter(Boolean);
-  if (!looked.length) return chats.map((chat) => ({ chat, title: [[titleOf(chat), false]], line: null }));
-  const inTitle: Found[] = [], inside: Found[] = [];
-  for (const chat of chats) {
-    const name = titleOf(chat), low = plain(name), missing = looked.filter((w) => !low.includes(w));
-    const title = pieces(name, looked);
-    if (!missing.length) { inTitle.push({ chat, title, line: null }); continue; }
-    const said = chat.messages.map(words), all = said.map(plain);
-    if (!missing.every((w) => all.some((t) => t.includes(w)))) continue;
-    // the message with the most of them, from a little before the first
-    const score = all.map((t) => missing.filter((w) => t.includes(w)).length), best = score.indexOf(Math.max(...score));
-    const at = Math.min(...missing.map((w) => all[best].indexOf(w)).filter((i) => i >= 0));
-    const from = at < 16 ? 0 : said[best].indexOf(' ', at - 16) + 1 || at;
-    const start = from > at ? at : from;
-    inside.push({ chat, title, line: pieces((start ? '…' : '') + said[best].slice(start, start + 120), looked) });
-  }
-  return [...inTitle, ...inside];
+  return chats.filter((c) => { const title = plain(titleOf(c)); return looked.every((w) => title.includes(w)); })
+    .map((chat) => ({ chat, title: pieces(titleOf(chat), looked) }));
 }
 
 // ---- samples ----
