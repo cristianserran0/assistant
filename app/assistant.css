@@ -871,6 +871,7 @@
   .assistant-chats-status,
   .assistant-context-label {
     position: absolute;
+    margin: 0;   /* a paragraph's would reach below the menu, and make it scroll */
     width: var(--visually-hidden);
     height: var(--visually-hidden);
     overflow: hidden;

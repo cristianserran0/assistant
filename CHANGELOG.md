@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.20
+
+- The menu of chats no longer scrolls when everything in it fits. A line for screen readers reached below it.
+
 ## 0.3.19
 
 - A new chat with nothing asked in it stays open, and empty, on the next page. It went back to the first chat in the list.
