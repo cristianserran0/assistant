@@ -348,3 +348,10 @@ test('what comes close at most is never met', async () => {
   await w.write('en\nReact | He writes React with a tool | He writes React with a tool. | yes\nLed a team | He led a team of 8 people | He led a team of 8 people. | yes\n');
   assert.equal(await w.end(), 'good: 1 + 1 of 2.\n\n- **React**: Close: He writes React with a tool. [^CV](/)\n- **Led a team**: He led a team of 8 people. [^CV](/)\n\nCome by.');
 });
+
+test('what is known to be met is shown by what meets it', async () => {
+  const cv = [{ path: '/', page: 'CV', title: 'CV', text: 'He led a team of 8 people.' }];
+  const w = evidenceWriter({ ...tea, meets: (item, line) => (/or equivalent/.test(line) ? { text: 'He has 17 years of it.', page: 'CV', path: '/' } : null) }, cv, [], { question: 'Tea certificate or equivalent practice\nLed a team' });
+  await w.write('en\nTea certificate | - | - | no\nLed a team | He led a team of 8 people | He led a team of 8 people. | yes\n');
+  assert.equal(await w.end(), 'strong: 2 + 0 of 2.\n\n- **Tea certificate**: He has 17 years of it. [^CV](/)\n- **Led a team**: He led a team of 8 people. [^CV](/)\n\nCome by.');
+});

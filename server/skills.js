@@ -23,6 +23,9 @@
        lacks,     (thing asked for, its line in the question) -> true when it is known
                   not to be there: a known gap, which counts nothing, whatever the
                   model found. What is only not found is a question, and counts half
+       meets,     (thing asked for, its line in the question, language) ->
+                  { text, page, path } when it is known to be met, and by what:
+                  shown as that, whatever the model found
        partly,    (thing asked for, its line in the question) -> true when it comes
                   close at most, whatever the model made of it
        tidy,      a sentence of the model's -> as it may be said here ("at" a client: "with")
@@ -604,8 +607,9 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
       await line(pending);
       if (!items.length) { console.warn('assistant: nothing to check in what the model wrote:', came.slice(0, 300)); return say.nothing; }
       for (const i of items) {
-        const line = from(i.item).text;
+        const line = from(i.item).text, known = s.meets && s.meets(i.item, line, lang);
         if (s.lacks && s.lacks(i.item, line)) i.fit = 'lack';
+        else if (known) Object.assign(i, { fit: 'yes', shown: [{ fit: 'yes', text: known.text + source(known) }] });
         else if (i.fit === 'yes' && s.partly && s.partly(i.item, line)) { i.fit = 'near'; for (const p of i.shown) p.fit = 'near'; }
       }
       const of = (fit) => items.filter((i) => i.fit === fit), gaps = of('gap').map((i) => i.item), lacks = of('lack').map((i) => i.item);

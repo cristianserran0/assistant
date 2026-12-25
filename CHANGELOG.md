@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.18
+
+- A skill can say what is known to be met, and by what (`meets`).
+
 ## 0.3.17
 
 - Another agent (`a2a`) gets an answer written ahead (`quick`) too, with whole addresses.
