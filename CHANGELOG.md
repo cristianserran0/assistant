@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.10
+
+- A tool or a language that an item names has to be in its source: motion design does not show
+  "motion design in After Effects".
+
 ## 0.3.9
 
 - The view does not wave away what was asked for, or open with "However".

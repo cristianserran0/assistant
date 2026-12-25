@@ -1,6 +1,6 @@
 {
   "name": "assistant",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "description": "An AI assistant for a website: the chat, as a React app that knows nothing of the site it is on, and its server side for a Cloudflare Worker.",
   "license": "MIT",
   "type": "module",

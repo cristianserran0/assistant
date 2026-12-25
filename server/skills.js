@@ -305,6 +305,15 @@ function answers(word, alike) {
 const names = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)].filter((m, i) => /\p{N}|\p{Lu}.*\p{Lu}/u.test(m[0]) || (i > 0 && /^\p{Lu}/u.test(m[0]))).map((m) => m[0]);
 const abbreviations = (text) => (text.match(/\b(?=\w*[A-Z]\w*[A-Z])\w+\b/g) || []).filter((w) => !/^(?:I{1,3}|[A-Z]\d)$/.test(w));
 
+/* What an item names that its source does not have, a tool or a language: "motion
+   design in After Effects" is not shown by motion design. Not in an item written
+   With Capitals Throughout, where they tell nothing. */
+function unnamed(item, text, alike) {
+  const all = item.match(/\p{L}[\p{L}\p{N}]*/gu) || [], big = all.filter((w) => /^\p{Lu}/u.test(w));
+  if (big.length > 1 && big.length > all.length * 0.6) return [];
+  const there = stems(text);
+  return names(item).filter((w) => w.length > 1 && /^\p{Lu}/u.test(w) && !GENERIC.has(w.toLowerCase()) && !has(words(w)[0].w, there, alike));
+}
 const counts = (text) => (text.match(/(?<![\w.,])\d{1,3}(?![\w.,]*\d)(?!\w)/g) || []).map(Number);
 
 /** Whether evidence is about the item: 'yes', 'near', or 'no'. It has to have
@@ -559,7 +568,7 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const sure = verdict && /yes/i.test(verdict[1]);
     if (fits === 'no' && (!sure || abbreviations(item).length)) { console.warn('assistant: evidence about something else, left out:', item, '|', quote.slice(0, 200)); return gap(); }
     const most = Math.max(0, ...counts(shows)), fewer = counts(from(item).text).some((n) => n > most);
-    const near = fits !== 'yes' || fewer || (verdict && /near/i.test(verdict[1]));
+    const near = fits !== 'yes' || (english && unnamed(item, shows, alike).length > 0) || fewer || (verdict && /near/i.test(verdict[1]));
     const extra = own && !NONE.test(own) && own.length <= LONGEST ? adds(own, item, shows + ' ' + hits.map((h) => h.entry.text).join(' '), { english, known, alike, ours }) : ['(none)'];
     if (extra.length && extra[0] !== '(none)') console.warn('assistant: a sentence that says more than its source, left out:', extra.join(', '), '|', own.slice(0, 200));
     // it claimed the item, and its source does not have the item's words
