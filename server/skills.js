@@ -344,7 +344,9 @@ export function evidenceWriter(s, entries, sources, { origin = '' } = {}) {
   // Where it is from: "[^CV](/#skills)" is a source, which the app draws as a
   // chip (stream.ts). For another agent, an ordinary link with its whole address.
   const source = (e) => { const to = e.at || e.path; return to && e.page ? (origin ? ` ([${e.page}](${origin}${to}))` : ` [^${e.page}](${to})`) : ''; };
-  const quoted = (hits) => hits.map((h) => `“${h.text}”`).join(', ');
+  // The source's own words read as the rest does, unless someone speaks in them.
+  const spoken = /\b(?:I|me|my|mine|we|us|our|ours)\b/;
+  const quoted = (hits) => (hits.some((h) => spoken.test(h.text)) ? hits.map((h) => `“${h.text}”`).join(', ') : hits.map((h) => h.text.replace(/[.\s]*$/, '')).join(', ') + '.');
 
   async function look(quote) {
     const hit = find(quote, entries);

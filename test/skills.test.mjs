@@ -145,7 +145,7 @@ test('the answer holds only what was found', async () => {
     'Organic | steep it at 80 degrees | It is steeped at 80 degrees. | yes',
     '**From Uji** | Sencha | 2019 harvest from Uji | The Sencha is from Uji, picked in 2018. | yes',
     'Some prose it was told not to write'].join('\n'), seen) }, {});
-  assert.equal(await shown(res), 'partial: 2 + 1 of 6.\n\n- **Grown in Kyoto**: The shop grows it in Kyoto. [^Tea](/tea/#green)\n- **Learns by machine**: Close: It came up once, as an idea. [^Tea](/tea/#green)\n- **From Uji**: “Sencha, 2019 harvest from Uji” [^Shop](/shop/)\n\nNot found: Loved at Google, Cheap, and Organic. Come by.');
+  assert.equal(await shown(res), 'partial: 2 + 1 of 6.\n\n- **Grown in Kyoto**: The shop grows it in Kyoto. [^Tea](/tea/#green)\n- **Learns by machine**: Close: It came up once, as an idea. [^Tea](/tea/#green)\n- **From Uji**: Sencha, 2019 harvest from Uji. [^Shop](/shop/)\n\nNot found: Loved at Google, Cheap, and Organic. Come by.');
   assert.equal(seen.length, 1, 'one call to the model');
   assert.doesNotMatch(seen[0].messages[0].content, /RULES/);
   assert.match(seen[0].messages[0].content, /List what the tea must be[\s\S]*EVIDENCE[\s\S]*Kyoto/);

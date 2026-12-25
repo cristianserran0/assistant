@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- The source's own words, where they stand in for a sentence, are in quotation marks only when
+  someone speaks in them ("I led").
+
 ## 0.3.1
 
 - For each line of the question, the model is shown the sentences of the sources that share its
