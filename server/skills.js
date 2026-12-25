@@ -18,6 +18,11 @@
                   finds, [{ title, text, path, page, at }]: a CV, a price list
        alike,     for a word of what is asked, the words here that answer it, for
                   the check that evidence is about it: { healthcare: ['health'] }
+       leave,     a pattern for what is asked but cannot be shown, and is left out
+                  of the count: traits ("a team player")
+       again,     question -> true when it asks for the verdict once more ("so is it
+                  a good one?"). After an answer made of evidence, it gets that
+                  answer's verdict again, in code (restated, below)
        say,       the assistant's own words around the evidence, by language:
                   { en: { verdict, near, gaps, close, nothing }, de: { … } }.
                   verdict({ level, met, near, total }) is the answer's first
@@ -69,6 +74,7 @@ const EACH = 3;             // entries a part may add
 const ENTRIES = 12;         // entries given to the model
 const HINTED = 14;          // lines of the question given a hint
 const CHARS = 20_000;       // and no more text than this (~5,000 tokens)
+const WIDE = 10;            // entries a part may add to what is only looked through, in code
 
 /** A long question cut into the things it asks for: its lines and sentences,
     joined into at most `max` parts. One search with a whole job description
@@ -83,10 +89,14 @@ export function parts(question, max = SEARCHES) {
 
 /** What the sources have for each part, the best of every part first, after
     the entries always given (`facts`). Only what has a page: evidence is for
-    the reader to go and check. */
+    the reader to go and check.
+    `picked` is what the model reads whole. `all` is everything found, which
+    is only looked through here, for the sentences worth its attention (hints):
+    the entries always given can take most of the room, and what is on other
+    pages was then said not to be there. */
 export async function gather(sources, question, facts = []) {
   const lists = await Promise.all(parts(question).flatMap((q) => sources.map(async (s) => {
-    try { return (await s.search(q, { max: EACH, chars: CHARS })) || []; }
+    try { return (await s.search(q, { max: WIDE, chars: CHARS * 2 })) || []; }
     catch (err) { console.error('assistant: a source failed to search', err); return []; }
   })));
   const id = (e) => e.path + e.text.trim().slice(0, 80);
@@ -97,7 +107,9 @@ export async function gather(sources, question, facts = []) {
     if (!e || !e.path || seen.has(id(e)) || facts.some((f) => f.text.includes(e.text.trim())) || picked.length >= ENTRIES + facts.length || chars + e.text.length > CHARS) continue;
     seen.add(id(e)); picked.push(e); chars += e.text.length;
   }
-  return picked;
+  const all = [...picked];
+  for (const e of lists.flat()) if (e.path && !seen.has(id(e)) && !facts.some((f) => f.text.includes(e.text.trim()))) { seen.add(id(e)); all.push(e); }
+  return { picked, all };
 }
 
 // ---- looking words up ----
@@ -224,8 +236,8 @@ Baking | - | - | near`;
 
 /** What the model is told: the skill, the form of the answer, the evidence,
     and where in it to look for each thing asked. */
-export function evidencePrompt(s, entries, question = '') {
-  const look = hints(question, entries, s);
+export function evidencePrompt(s, entries, question = '', all = entries) {
+  const look = hints(question, all, s);
   return `${s.instructions}
 
 ${RULES}
@@ -234,14 +246,25 @@ EVIDENCE
 ${entries.map((e) => `### ${e.title}\n${e.text}`).join('\n\n')}${look ? `
 
 WHERE TO LOOK FIRST
-Every line of the question, and the sentences of the EVIDENCE that share its words. Each line that is a requirement or a task gets a line in your answer, with its number, also when nothing shows it: write hyphens. Leave out what is not asked of him (the company, benefits). Copy a sentence when it shows the item. One that only shares a word with it does not.
+Every line of the question, and the sentences that share its words, from the EVIDENCE and from other pages (their page is in brackets, and is not part of the sentence). They are EVIDENCE too. Each line that is a requirement or a task gets a line in your answer, with its number, also when nothing shows it: write hyphens. Leave out what is not asked of him (the company, benefits). Copy a sentence when it shows the item. One that only shares a word with it does not.
 ${look}` : ''}`;
 }
 
 // ---- checking what the model wrote ----
 const GENERIC = new Set('a an and are as at be been by can do does for from had has have he him his how i in into is it its me my no not of on or our she so that the their them they this to up us was we were what when where which who with within you your about above across all also any both every more most other over own such than then very well while ability able background based deep excellent experience experienced expert expertise familiar familiarity first good great hands ideally including knowledge nice plus preferred proficiency proficient proven record required similar skill skills solid strong track understanding use used using work worked working year years'.split(' '));
-/* A word without its ending: "designer", "designing", "designs" -> "design". */
+/* A word without its ending: "designer", "designing", "designs" -> "design".
+   Kept, since a site's words come round with every question, and a Worker on
+   the free plan has a few milliseconds of work for each. */
+const STEMS = new Map();
 function stem(w) {
+  let t = STEMS.get(w);
+  if (t === undefined) {
+    if (STEMS.size > 20_000) STEMS.clear();
+    STEMS.set(w, t = cutEnding(w));
+  }
+  return t;
+}
+function cutEnding(w) {
   let t = w;
   for (let i = 0; i < 2; i++) {
     const cut = t.replace(/(?:ations?|ments?|ings?|ers?|ed|es|s|e)$/, '');
@@ -254,9 +277,17 @@ const stems = (text) => new Set(words(text).map((x) => stem(x.w)));
 const content = (text) => [...new Set(words(text).map((x) => x.w).filter((w) => !GENERIC.has(w) && !/^\d+$/.test(w) && w.length > 1))];
 /** A word, or one that answers it here, is in the text (its stems). */
 function has(word, text, alike) {
-  const t = stem(word);
-  if (text.has(t)) return true;
-  return Object.keys(alike).some((k) => stem(k) === t && alike[k].some((x) => text.has(stem(x))));
+  return text.has(stem(word)) || answers(word, alike).some((x) => text.has(x));
+}
+/* The stems of the words that answer one, from a site's `alike`, turned round once. */
+const TURNED = new WeakMap();
+function answers(word, alike) {
+  let by = TURNED.get(alike);
+  if (!by) {
+    TURNED.set(alike, by = new Map());
+    for (const k of Object.keys(alike)) by.set(stem(k), [...(by.get(stem(k)) || []), ...alike[k].map(stem)]);
+  }
+  return by.get(stem(word)) || [];
 }
 // What a sentence names: capitals inside it, abbreviations, numbers. The first
 // word has a capital anyway.
@@ -266,17 +297,25 @@ const abbreviations = (text) => (text.match(/\b(?=\w*[A-Z]\w*[A-Z])\w+\b/g) || [
 const counts = (text) => (text.match(/(?<![\w.,])\d{1,3}(?![\w.,]*\d)(?!\w)/g) || []).map(Number);
 
 /** Whether evidence is about the item: 'yes', 'near', or 'no'. It has to have
-    one of the item's own words, and `common` ones (on a designer's site,
+    one of the item's own words, there or in the `title` over it, and `common` ones (on a designer's site,
     "design") do not count beside others. An abbreviation in the item (API,
     MCP) has to be there, and so does its number, or a higher one. */
-export function about(item, text, { alike = {}, common = [] } = {}) {
-  const there = stems(text), all = content(item), usual = new Set(common.map(stem));
-  const telling = all.filter((w) => !usual.has(stem(w)));
-  if (all.length && !(telling.length ? telling : all).some((w) => has(w, there, alike))) return 'no';
-  const short = abbreviations(item).map((w) => w.toLowerCase());
-  if (short.length && !short.some((w) => has(w, there, alike))) return 'near';
-  const most = Math.max(0, ...counts(text));
-  return counts(item).every((n) => n <= most) ? 'yes' : 'near';
+export function about(item, text, { alike = {}, common = [], title = '' } = {}) {
+  return judge(asks(item, common), told(text), stems(title), alike);
+}
+/* The two sides of it, each worked out once: what is asked for, and what a sentence says. */
+const asks = (item, common) => {
+  const all = content(item), usual = new Set(common.map(stem)), telling = all.filter((w) => !usual.has(stem(w)));
+  return { words: telling.length ? telling : all, short: abbreviations(item).map((w) => w.toLowerCase()), counts: counts(item) };
+};
+const told = (text) => ({ own: stems(text), most: Math.max(0, ...counts(text)) });
+function judge(a, t, title, alike) {
+  // The title counts for the item's own words only: "What my manager said"
+  // made any sentence under it one about being a leader.
+  const there = (w) => title.has(stem(w)) || has(w, t.own, alike);
+  if (a.words.length && !a.words.some(there)) return 'no';
+  if (a.short.length && !a.short.some(there)) return 'near';
+  return a.counts.every((n) => n <= t.most) ? 'yes' : 'near';
 }
 /** What was asked, a line or a sentence each, without headings ("Requirements:"). */
 function lines(question) {
@@ -292,31 +331,59 @@ function lines(question) {
 const OFFER = /^(?:(?:our |your )?(?:benefits|perks)|(?:what )?we offer|what you[’']ll get|wir bieten|(?:unsere |deine )?(?:benefits|vorteile)|(?:qué )?ofrecemos|beneficios)\b/i;
 const asked = (question) => lines(question).filter((l) => !l.offer).map((l) => l.text);
 
+/* An entry's sentences with their words, kept as long as the entry is. */
+const READ = new WeakMap();
+function read(e) {
+  let list = READ.get(e);
+  if (list) return list;
+  READ.set(e, list = []);
+  const title = stems(e.title || '');
+  for (const raw of e.text.split('\n')) for (const text of sentences(plain(raw))) {
+    const n = words(text).length;
+    if (n >= FEWEST && n <= MOST) list.push({ text, e, title, ...told(text) });
+  }
+  return list;
+}
+
 /** Where to look: for each line of what was asked, the sentences that share
     most of its words, the rarest counting most. A small model given 20,000
     characters misses what is in them; it is good at judging two sentences. */
 export function hints(question, entries, { alike = {}, common = [] } = {}) {
-  const usual = new Set(common.map(stem)), all = [], often = new Map();
-  for (const e of entries) for (const raw of e.text.split('\n')) for (const text of sentences(plain(raw))) {
-    const n = words(text).length;
-    if (n < FEWEST || n > MOST) continue;
-    const own = stems(text);
-    all.push({ text, own, e });
-    for (const w of own) often.set(w, (often.get(w) || 0) + 1);
+  const all = [], often = new Map();
+  for (const e of entries) for (const x of read(e)) {
+    all.push(x);
+    for (const w of x.own) often.set(w, (often.get(w) || 0) + 1);
   }
-  const rare = (w) => Math.log(1 + all.length / (1 + (often.get(stem(w)) || 0)));
-  // a word itself, or the rarest of those that answer it
-  const worth = (w, own) => (own.has(stem(w)) ? rare(w)
-    : Math.max(0, ...(alike[Object.keys(alike).find((k) => stem(k) === stem(w))] || []).filter((x) => own.has(stem(x))).map(rare)));
+  const rare = (w) => Math.log(1 + all.length / (1 + (often.get(w) || 0)));
+  const usual = new Set(common.map(stem)), given = entries[0] && entries[0].page;   // (the page always given needs no name)
+  const best = (thing) => {
+    const said = content(thing), some = said.filter((w) => !usual.has(stem(w))), telling = some.length ? some : said.length ? said : [...new Set(words(thing).map((x) => x.w).filter((w) => /^\p{L}{5,}$/u.test(w)))];   // "10+ years of experience"
+    if (!telling.length) return null;
+    // a word itself, or the rarest of those that answer it
+    const worth = telling.map((w) => ({ w: stem(w), is: rare(stem(w)), or: answers(w, alike).map((x) => [x, rare(x)]) }));
+    const a = asks(thing, common), found = [];
+    for (const x of all) {
+      let score = 0;
+      for (const { w, is, or } of worth) {
+        if (x.own.has(w)) score += is;
+        else { let most = 0; for (const [o, r] of or) if (r > most && x.own.has(o)) most = r; score += most; }
+      }
+      const fits = score > 0 ? judge(a, x, x.title, alike) : 'no';
+      if (fits !== 'no') found.push({ x, score: fits === 'yes' ? score : score / 2 });
+    }
+    return found.sort((p, q) => q.score - p.score).slice(0, 6).map(({ x }) => x.text + (x.e.page && x.e.page !== given ? ` [${x.e.page}]` : ''));
+  };
   const out = [];
   for (const line of asked(question)) {
     const thing = line.replace(/^[\p{L}’' ]{3,40}:\s+/u, '');   // "Requirements: 10+ years" is about the years
-    const told = content(thing), some = told.filter((w) => !usual.has(stem(w))), telling = some.length ? some : told.length ? told : [...new Set(words(thing).map((x) => x.w).filter((w) => /^\p{L}{5,}$/u.test(w)))];   // "10+ years of experience"
-    if (!telling.length || out.length >= HINTED) continue;
-    const best = all.map((x) => ({ ...x, fits: about(thing, `${x.e.title} ${x.text}`, { alike, common }) })).filter((x) => x.fits !== 'no')
-      .map((x) => ({ text: x.text, score: (x.fits === 'yes' ? 1 : 0.5) * telling.reduce((n, w) => n + worth(w, x.own), 0) }))
-      .filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
-    const top = [...new Set(best.map((x) => x.text))].slice(0, 3);
+    if (out.length >= HINTED) break;
+    const whole = best(thing);
+    if (!whole) continue;
+    // A line that asks for several things ("research, prototyping, and brand"):
+    // the best for each, or the commonest of them takes all the places.
+    const each = thing.split(/\s*[,;]\s*(?:(?:and|or)\s+)?|\s+(?:and|or|with|und|oder|mit|y|con)\s+/).filter((x) => x.length > 3);
+    const firsts = each.length > 1 ? each.map((x) => (best(x) || [])[0]).filter(Boolean) : [];
+    const top = [...new Set([...firsts.slice(0, 4), ...whole])].slice(0, Math.max(3, Math.min(firsts.length, 4)));
     out.push(`${line}\n${(top.length ? top : ['(no sentence shares its words)']).map((t) => '  - ' + t).join('\n')}`);
   }
   return out.join('\n');
@@ -391,7 +458,7 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     const extraItem = /\(?\s*nice.to.have\s*\)?\s*$/i;
     const item = plain(first).replace(extraItem, '').replace(/[[\]():]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!item || /^<.*>$/.test(first)) return;
-    if (from(item).offer) return;
+    if (from(item).offer || (s.leave && s.leave.test(item))) return;
     const weight = extraItem.test(plain(first)) ? 0.5 : 1;
     // From the end: its verdict, its sentence, and what is left is the copy
     // (which may be a row of a table, with bars of its own).
@@ -404,8 +471,8 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     if (!hits.length) return gap();
 
     const english = lang === 'en', entry = hits[0].entry;
-    const shows = hits.map((h) => `${h.entry.title} ${h.entry.page || ''} ${h.text}`).join(' ');
-    const fits = english ? about(item, shows, { alike, common: s.common }) : 'yes';
+    const over = hits.map((h) => `${h.entry.title} ${h.entry.page || ''}`).join(' '), under = hits.map((h) => h.text).join(' '), shows = `${over} ${under}`;
+    const fits = english ? about(item, under, { alike, common: s.common, title: over }) : 'yes';
     if (fits === 'no') { console.warn('assistant: evidence about something else, left out:', item, '|', quote.slice(0, 200)); return gap(); }
     const most = Math.max(0, ...counts(shows)), fewer = counts(from(item).text).some((n) => n > most);
     const near = fits === 'near' || fewer || (verdict && /near/i.test(verdict[1]));
@@ -437,6 +504,43 @@ export function evidenceWriter(s, entries, sources, { origin = '', question = ''
     },
   };
 }
+
+// ---- after it ----
+/** The last answer made of evidence in a chat, by a skill of the list: { skill,
+    answer, question }, or null. It is known by how it opens, in any of the
+    skill's languages: the browser sends the chat as text. */
+export function checked(skills, messages) {
+  for (let i = messages.length - 1; i > 0; i--) {
+    if (messages[i].role !== 'assistant') continue;
+    const skill = skills.find((s) => s.answer === 'evidence' && openings(s).some((o) => messages[i].content.startsWith(o)));
+    if (!skill) continue;
+    const before = messages.slice(0, i).filter((m) => m.role === 'user').map((m) => m.content);
+    return { skill, answer: messages[i].content, question: before.at(-1).length < 300 ? before.slice(-2).join('\n\n') : before.at(-1) };
+  }
+  return null;
+}
+const openings = (s) => Object.values(s.say || {}).filter((w) => w.verdict).flatMap((w) => ['strong', 'good', 'partial', 'poor']
+  .map((l) => /^\*\*[^*]+\*\*/.exec(w.verdict({ level: l, met: 1, near: 0, total: 2 }))).filter(Boolean).map((m) => m[0]));
+
+/** That answer again, for who asks for the verdict once more: how it opens and
+    how it ends, without the list. In code: a model asked again talked a
+    partial fit up into a good one, with nothing new to go by. */
+export function restated(answer) {
+  const all = answer.trim().split(/\n{2,}/);
+  return all.length > 2 ? [all[0], all.at(-1)].join('\n\n') : answer.trim();
+}
+
+/** What the model is told for any other question after such an answer. */
+export const afterPrompt = ({ answer, question, skill }, all) => `
+
+WHAT YOU CHECKED EARLIER IN THIS CHAT
+You checked what the visitor gave you against every page of the site, the case studies included. The result was counted, and it stands:
+"""
+${restated(answer)}
+"""
+Never give another verdict, or say that the fit is better or worse than that. Asked about something it lists as missing, look below and in the facts: if it is there, say what he did, and at which company, exactly as it is told; if not, say it isn't on the site. The company is the one the sentence is about, never one from another sentence. Never "might", or "suggests".
+Sentences of the site about what was asked (their page is in brackets):
+${hints(question, all, skill)}`;
 
 /** The words in one "data:" line of the model's stream. */
 export function said(line) {

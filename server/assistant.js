@@ -43,7 +43,7 @@
    - Short answers (maxTokens) and a short history window.
    The browser never talks to the model: the AI binding is server-side only. */
 
-import { pick, gather, evidencePrompt, evidenceWriter, rewritten } from './skills.js';
+import { pick, gather, evidencePrompt, evidenceWriter, rewritten, checked, restated, afterPrompt } from './skills.js';
 import { once } from './once.js';
 
 const HISTORY = 12;            // turns replayed; more adds latency and cost, little else
@@ -213,20 +213,19 @@ ${text}
   /* The skill for a question, if there is one: `named` by the page, or one
      that says the question is for it. A list that can't be had (another
      tool's, over MCP) is no skills, and the question is answered as usual. */
-  async function skillFor(question, named) {
-    let list = [];
-    try { list = (typeof skills === 'function' ? await skills({ question, named }) : skills) || []; }
-    catch (err) { console.error('assistant: the skills could not be had', err); }
-    return pick(list, question, named);
+  async function skillsFor(question, named) {
+    try { return (typeof skills === 'function' ? await skills({ question, named }) : skills) || []; }
+    catch (err) { console.error('assistant: the skills could not be had', err); return []; }
   }
+  const skillFor = async (question, named) => pick(await skillsFor(question, named), question, named);
   /* A question whose answer is made of evidence (skills.js): what the model
      is told, what was read, and what turns its lines into the answer. */
   async function evidence(skill, question, address = '') {
-    const picked = await gather(sources, question, skill.facts);
+    const { picked, all } = await gather(sources, question, skill.facts);
     return {
-      system: evidencePrompt(skill, picked, question),
+      system: evidencePrompt(skill, picked, question, all),
       read: readList(null, picked),
-      writer: evidenceWriter(skill, picked, sources, { origin: address, question }),
+      writer: evidenceWriter(skill, all, sources, { origin: address, question }),
     };
   }
   const skilled = (told, skill) => (skill ? `${told}
@@ -265,7 +264,10 @@ ${skill.instructions}` : told);
     if (ready) return sse(kept(textStream(ready.text, true), 'written'), ready.read, ready.suggestions);
 
     const users = messages.filter((m) => m.role === 'user');
-    const skill = await skillFor(question, body.skill);
+    const list = await skillsFor(question, body.skill), skill = pick(list, question, body.skill);
+    // After an answer made of evidence: its verdict stands for the whole chat.
+    const before = checked(list, messages);
+    if (before && !body.skill && question.length < 300 && before.skill.again && before.skill.again(question)) return sse(kept(textStream(restated(before.answer), true), 'written'));
     if (skill && skill.answer === 'evidence') {
       // A short one ("does he fit this?") is about what came before it.
       const whole = question.length < 300 ? users.slice(-2).map((m) => m.content).join('\n\n') : question;
@@ -280,7 +282,7 @@ ${skill.instructions}` : told);
     // What it read goes with the answer, for the step line above it: the
     // page they're on, then the other pages the search picked.
     const { system, read } = await prompt(asked, body.page);
-    const told = skilled(system, skill);
+    const told = skilled(system, skill) + (before ? afterPrompt(before, (await gather(sources, before.question, before.skill.facts)).all) : '');
 
     if (env.MOCK_AI === '1') return sse(kept(textStream(mock.answer ? mock.answer(question) : 'A mock answer.'), 'answered'), read);
     // What they pointed at is in the instructions, far from the question;

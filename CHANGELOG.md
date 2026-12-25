@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.6
+
+- One verdict in a chat: asked for it again ("so is he a good fit?", a skill's `again`), an answer
+  made of evidence is given again from what was counted, without the model, which had talked a
+  partial fit up into a good one. Any other question after it is told the verdict, and the
+  sentences of the site about what was asked.
+- Every page is looked through for the sentences worth the model's attention, not only those with
+  room to be read whole: `gather()` gives `{ picked, all }`. A line that asks for several things
+  gets the best sentence for each. It takes less work than before (28 ms, from 187, for one job ad).
+- What cannot be shown, such as character traits, can be left out of the count (`leave`).
+- The title over a sentence counts for the item's own words only, not for those in `alike`.
+
 ## 0.3.5
 
 - Another agent's message sent again (same `messageId` and text, within ten minutes) gets the first
