@@ -60,7 +60,10 @@ function load(): State {
   (parse<Chat[]>(read(local, 'agent-kept')) || []).forEach((c) => { if (!chats.some((o) => o.id === c.id)) chats.push(c); });
   chats = chats.filter((c) => c && c.messages && c.messages.length);
   const current = read(session, 'agent-current');
-  const chat = chats.find((c) => c.id === current) || chats[0] || blankChat();
+  // An open chat that is not in the list is a new one, still empty (it joins
+  // the list with its first message): it stays empty on the next page. Only a
+  // visit that has opened none yet starts in the newest.
+  const chat = chats.find((c) => c.id === current) || (current ? { ...blankChat(), id: current } : chats[0]) || blankChat();
   return { chats, chat, turn: null, shot: null, picks: [], asked: 0, settled: 0 };
 }
 

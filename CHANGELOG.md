@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.19
+
+- A new chat with nothing asked in it stays open, and empty, on the next page. It went back to the first chat in the list.
+
 ## 0.3.18
 
 - A skill can say what is known to be met, and by what (`meets`).
