@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- **Breaking:** asks for its icons by the names of csds 0.12.0, where an icon is named for what
+  it draws (`trash-bin-minimalistic`, not `trash`). A site that hands over its own `icons`
+  needs the same names.
+- A test that every icon the app asks for exists: a wrong name drew nothing, without a word.
+
 ## 0.6.0
 
 - Find in chat, in More options: finds words in the open chat, marks them, and goes from one

@@ -306,7 +306,7 @@ function ChatList({ state, focusInput, picked, rail, search }: { state: State; f
                 if (dragged.current) { e.preventDefault(); return; }   // the end of a drag, not a choice
                 choose(c);
               }}>
-              <Icon name="chat" twin /><span><Marked of={title} /></span>{c.id === chat.id && <Icon name="check" data-mark />}
+              <Icon name="chat-square" twin /><span><Marked of={title} /></span>{c.id === chat.id && <Icon name="tick" data-mark />}
             </button>
           </li>
         ))}
@@ -386,7 +386,7 @@ function Header({ state, inert, focusInput, onFind, more }: { state: State; iner
       </div>
       <div className="assistant-actions">
         <button type="button" className="button" data-type="ghost" data-has-text="false" popoverTarget="assistant-menu" aria-label="More options" ref={more}>
-          <Icon name="more" filled />
+          <Icon name="menu-dots" filled />
         </button>
         {/* More options, for the open chat. A dropdown (the design system's). */}
         <div className="dropdown" id="assistant-menu" popover="auto" ref={moreMenu}>
@@ -397,10 +397,10 @@ function Header({ state, inert, focusInput, onFind, more }: { state: State; iner
               onClick={() => { if (none) return; hide(moreMenu.current); onFind(); }}><Icon name="search" /><span>Find in chat</span></button></li>
             <li><button type="button" className="menu-item" data-assistant-rename {...locked}
               onClick={() => { if (none) return; hide(moreMenu.current); setRenaming(chat.id); }}><Icon name="pen" twin /><span>Rename chat</span></button></li>
-            <li><button type="button" className="menu-item" data-assistant-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="check" data-mark /></button></li>
+            <li><button type="button" className="menu-item" data-assistant-keep aria-pressed={!!chat.kept} onClick={toggleKeep}><Icon name="bookmark" twin /><span>Keep this chat<small>for your next visit</small></span><Icon name="tick" data-mark /></button></li>
             <li className="menu-separator" role="separator" />
             <li><button type="button" className="menu-item" data-tone="danger" data-assistant-clear {...locked}
-              onClick={() => { if (none) return; clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
+              onClick={() => { if (none) return; clearChat(); hide(moreMenu.current); focusInput(); }}><Icon name="trash-bin-minimalistic" /><span>Delete chat<small>It can’t be brought back.</small></span></button></li>
           </ul>
         </div>
         {close && <button type="button" className="button" data-type="ghost" data-has-text="false" data-tooltip="end" data-assistant-close aria-label="Close AI"
@@ -442,10 +442,10 @@ function Rating({ m, li, onRated }: { m: Message; li: () => HTMLLIElement | null
   return (
     <div className="assistant-rating">
       <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={copied ? 'Copied' : 'Copy'} onClick={copy}>
-        {copied ? <Icon name="success" key="done" /> : <Icon name="copy" twin key="copy" />}
+        {copied ? <Icon name="check-circle" key="done" /> : <Icon name="copy" twin key="copy" />}
       </button>
       <button type="button" className="button" data-type="ghost" data-size="xs" data-has-text="false" data-tooltip="start" aria-label={soon ? 'Coming soon' : 'Share'} onClick={soonNow}>
-        <Icon name="share" twin />
+        <Icon name="upload-minimalistic" twin />
       </button>
       <div role="group" aria-label="Rate this answer">
         {([['up', 'Helpful', 'like'], ['down', 'Not helpful', 'dislike']] as const).map(([way, label, icon]) => (
@@ -513,13 +513,13 @@ function Feedback({ rated, onClose }: { rated: Rated | null; onClose: () => void
 
 // A piece of context's icon says what it is: selected text, an earlier
 // answer, a control, or (the target) a part of the page.
-const CONTEXT_ICON: Record<string, string> = { selection: 'text-ask', answer: 'answer', control: 'control' };
-const contextIcon = (kind?: string) => (kind && CONTEXT_ICON[kind]) || 'target';
+const CONTEXT_ICON: Record<string, string> = { selection: 'text-sparkle', answer: 'chat-text', control: 'pointer' };
+const contextIcon = (kind?: string) => (kind && CONTEXT_ICON[kind]) || 'crosshair';
 
 // ---- what the assistant did or is doing: one line, its icon by the action ----
 // Said in general ("Reading the website"), never page by page. While it
 // works, a light passes across the icon and the words (assistant.css).
-const STEP_ICON: Record<Doing, string> = { think: '', read: 'page', shot: 'paperclip', fallback: 'info', went: 'compass' };
+const STEP_ICON: Record<Doing, string> = { think: '', read: 'file-text', shot: 'paperclip', fallback: 'info-circle', went: 'compass' };
 function Step({ doing, working = false, children }: { doing: Doing; working?: boolean; children: ReactNode }) {
   return (
     <p className="assistant-step" data-working={working ? '' : undefined}>
@@ -971,10 +971,10 @@ function PromptInput({ state, inert, input }: { state: State; inert: boolean; in
               if (found) focus(); else if (how === 'escape') pickButton.current?.focus();
             }, e.detail === 0);
           }}>
-          <Icon name="target" twin />
+          <Icon name="crosshair" twin />
         </button>}
         <p className="assistant-count" id="assistant-count" hidden={!counting} data-over={over ? '' : undefined}>
-          {over && <Icon name="danger" twin />}
+          {over && <Icon name="danger-circle" twin />}
           {n.toLocaleString('en') + ' / ' + LIMIT.toLocaleString('en')}
         </p>
         {/* Send; while an answer streams it becomes Stop, in the same place. */}

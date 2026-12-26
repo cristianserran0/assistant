@@ -486,7 +486,7 @@ function drawBlock(target, md, use, icon, memo) {
           var pin = th.appendChild(make('button', 'data-table-pin'));
           pin.type = 'button'; pin.disabled = !use; pin.setAttribute('aria-pressed', 'true');
           pin.setAttribute('aria-label', 'Keep the first column in view');
-          pin.appendChild(icon('pin'));
+          pin.appendChild(icon('pushpin'));
         });
         table.appendChild(make('tbody'));
         return;
@@ -641,7 +641,7 @@ var PARTS = /^[-+]?\s?([$€£])?\s?(\d[\d.,]*)\s*(%|€|\$|£|[a-zA-Zµ″"]{1,
 function sign(box, mark, icon) {
   box.setAttribute('data-mark', mark);
   var s = make('span'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', SAID[mark]);
-  s.appendChild(icon(mark === 'yes' ? 'check' : mark === 'no' ? 'close' : 'partly'));
+  s.appendChild(icon(mark === 'yes' ? 'tick' : mark === 'no' ? 'close' : 'wave'));
   box.insertBefore(s, box.firstChild);
 }
 function cell(box, text, icon) {
